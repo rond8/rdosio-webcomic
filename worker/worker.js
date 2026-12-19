@@ -1,4 +1,10 @@
 // Cloudflare Worker: owner-only login + upload API. Secrets: GITHUB_TOKEN, SESSION_SECRET, OWNER_PASSWORD. Vars: REPO, ALLOWED_ORIGIN.
+import { DurableObject } from 'cloudflare:workers';
+export class Counter extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS v (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)'); }
+  hit(s, n) { for (const k of ['s:' + s, 'e:' + s + ':' + n]) this.ctx.storage.sql.exec('INSERT INTO v (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1', k); }
+  all() { const o = {}; for (const r of this.ctx.storage.sql.exec('SELECT k, n FROM v').toArray()) o[r.k] = r.n; return o; }
+}
 const enc = new TextEncoder();
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +19,7 @@ async function put(env, path, file, msg) { const r = await gh(env, path, { metho
 const okImg = (f) => f && f.name && ({ png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 })[f.name.split('.').pop().toLowerCase()] && f.size <= 10e6;
 const ext = (f) => f.name.split('.').pop().toLowerCase();
 const RATINGS = ['All ages', '13+', '16+', '18+'], STATUSES = ['Under development', 'Ongoing', 'Completed'];
-const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: STATUSES.includes(f.get('status')) ? f.get('status') : 'Ongoing', tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
+const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: String(f.get('status') || '').trim().slice(0, 24) || 'Ongoing', tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
 const dec = (c) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, '')), (x) => x.charCodeAt(0))));
 async function cmtSave(env, s, n, fn) {
   const p = 'comments/' + s + '/' + n + '.json';
@@ -40,6 +46,20 @@ export default {
         if (!(await same(String(password), String(env.OWNER_PASSWORD)))) { await sleep(1000); return out({ error: 'Wrong password.' }, 401); }
         const p = btoa(JSON.stringify({ e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
         return out({ token: p + '.' + (await sign(env, p)) });
+      }
+      if (path === '/hit' && req.method === 'POST') {
+        if (!env.COUNTER) return out({ ok: false });
+        const b = await req.json(), s = String(b.s || '').slice(0, 80), n = parseInt(b.n, 10), ip = req.headers.get('CF-Connecting-IP') || 'x', rl = (globalThis.__hl = globalThis.__hl || new Map()), k = ip + s + n, now = Date.now();
+        if (now - (rl.get(k) || 0) < 36e5) return out({ ok: true, dup: true });
+        const site = await (await fetch('https://raw.githubusercontent.com/' + env.REPO + '/main/comics.json', { cf: { cacheTtl: 120 } })).json(), sr = (site.series || []).find((x) => x.id === s);
+        if (!sr || !sr.episodes[n - 1]) return out({ error: 'Episode not found.' }, 400);
+        rl.set(k, now); if (rl.size > 2000) rl.clear();
+        await env.COUNTER.get(env.COUNTER.idFromName('main')).hit(s, n);
+        return out({ ok: true });
+      }
+      if (path === '/views' && req.method === 'GET') {
+        const counts = env.COUNTER ? await env.COUNTER.get(env.COUNTER.idFromName('main')).all() : {};
+        return new Response(JSON.stringify({ counts }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ...cors } });
       }
       if (path === '/comment' && req.method === 'POST') {
         const b = await req.json();

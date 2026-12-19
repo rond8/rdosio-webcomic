@@ -1,8 +1,8 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612191308">
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612191310">
 <style>
 [hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
-.login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
 .stats div{background:var(--card);border-radius:14px;padding:14px;text-align:center;color:var(--mut);font-size:.85rem}.stats b{display:block;font-size:1.7rem;color:var(--acc)}
 .tabs{display:flex;gap:6px;margin-bottom:18px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-radius:10px 10px 0 0;background:none;color:var(--mut);padding:10px 18px;font-weight:700}
 .tabs .on{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}@media(max-width:760px){.cols{grid-template-columns:1fr}}
@@ -21,14 +21,14 @@
 <p id="warn" class="note" hidden>The upload backend isn't connected yet (set WC_API in config.js).</p>
 <section id="login" class="box login"><h2>Owner login</h2><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus><button class="pri" id="in" style="width:100%">Log in</button><p id="lm"></p></section>
 <div id="dash" hidden>
-<div class="stats"><div><b id="n1">0</b>Series</div><div><b id="n2">0</b>Episodes</div><div><b id="n3">0</b>Sections</div></div>
+<div class="stats"><div><b id="n1">0</b>Series</div><div><b id="n2">0</b>Episodes</div><div><b id="n3">0</b>Sections</div><div><b id="n4">0</b>Total reads</div></div>
 <div class="tabs"><button data-t="series" class="on">Series</button><button data-t="eps">Episodes</button><button data-t="secs">Sections</button><button data-t="chars">Characters</button><button data-t="cmt">Comments</button></div>
 
 <section id="t-series" class="cols">
  <div class="box"><h2 id="sh">New series</h2>
   <label>Title</label><input id="st" maxlength="80"><label>Genre</label><input id="sg" maxlength="40" placeholder="Fantasy, Romance, Comedy…">
   <label>Tags</label><div class="tagbox" id="tb"><span id="chips"></span><input id="ti" list="tl" placeholder="Type a tag, press Enter"></div><datalist id="tl"></datalist>
-  <label>Rated</label><div class="seg" id="rg"></div><label>Status</label><div class="seg" id="sa"></div>
+  <label>Rated</label><div class="seg" id="rg"></div><label>Status</label><div class="seg" id="sa"></div><input id="sx2" list="stl" maxlength="24" placeholder="…or type your own: Canceled, Remaking, Hiatus"><datalist id="stl"><option>Canceled</option><option>Remaking</option><option>Hiatus</option><option>Dropped</option><option>Coming soon</option></datalist>
   <label>Summary <span class="cnt" id="sc2">0/600</span></label><textarea id="ss" rows="3" maxlength="600"></textarea>
   <label>Cover (portrait works best)</label><div class="drop" id="cd"><div id="cp"></div><input type="file" id="sc" accept="image/*" hidden></div>
   <button class="pri" id="mk">Create series</button> <button id="cx" hidden>Cancel edit</button></div>
@@ -65,7 +65,7 @@
 <script src="config.js?v=202612191308"></script>
 <script>
 const $=id=>document.getElementById(id),A=window.WC_API||'',RT=['All ages','13+','16+','18+'],SA=['Under development','Ongoing','Completed'];
-let D={series:[],sections:[]},editId=null,tags=[],pages=[],cover=null,thumb=null,rating='All ages',status='Ongoing';
+let V={},D={series:[],sections:[]},editId=null,tags=[],pages=[],cover=null,thumb=null,rating='All ages',status='Ongoing';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tok=()=>sessionStorage.getItem('wc_t'),okf=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)&&f.size<=10e6;
 function toast(m,t){const d=document.createElement('div');d.className='toast '+(t||'');d.textContent=m;$('toasts').appendChild(d);setTimeout(()=>d.remove(),4500)}
@@ -78,21 +78,22 @@ function send(path,fd,btn){return new Promise((res,rej)=>{const x=new XMLHttpReq
  x.upload.onprogress=e=>{if(e.lengthComputable)prog(Math.round(e.loaded/e.total*100))};
  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}prog(null);if(btn)btn.disabled=false;if(x.status===401)logout(true);x.status<300?res(j):rej(new Error(j.error||'Request failed ('+x.status+')'))};
  x.onerror=()=>{prog(null);if(btn)btn.disabled=false;rej(new Error('Network error. Is the backend deployed?'))};x.send(fd)})}
-async function load(){try{const r=await fetch(A+'/data',{headers:{Authorization:'Bearer '+tok()}});if(r.status===401)return logout(true);D=await r.json();D.series=D.series||[];D.sections=D.sections||[];render()}catch(e){toast('Could not load your comics.','err')}}
+async function load(){try{const r=await fetch(A+'/data',{headers:{Authorization:'Bearer '+tok()}});if(r.status===401)return logout(true);D=await r.json();D.series=D.series||[];D.sections=D.sections||[];try{V=(await (await fetch(A+'/views')).json()).counts||{}}catch(x){}render()}catch(e){toast('Could not load your comics.','err')}}
 function badges(s){return`<div class="bds"><em class="bd">${esc(s.status||'Ongoing')}</em><em class="bd${s.rating==='18+'?' r18':''}">${esc(s.rating||'All ages')}</em></div>`}
-function render(){const eps=D.series.reduce((a,s)=>a+s.episodes.length,0);$('n1').textContent=D.series.length;$('n2').textContent=eps;$('n3').textContent=D.sections.length;
- $('sl').innerHTML=D.series.map(s=>`<div class="row"><img src="${esc(s.cover)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(s.title)}</b>${badges(s)}<span class="sub">${s.episodes.length} episode(s)</span></div><button class="sm" data-a="edit" data-id="${esc(s.id)}">Edit</button><button class="sm danger" data-a="del" data-id="${esc(s.id)}">Delete</button></div>`).join('')||'<p class="sub">No series yet. Create your first one.</p>';
+function render(){const eps=D.series.reduce((a,s)=>a+s.episodes.length,0);$('n1').textContent=D.series.length;$('n2').textContent=eps;$('n3').textContent=D.sections.length;$('n4').textContent=D.series.reduce((t,s)=>t+(V['s:'+s.id]||0),0);
+ $('sl').innerHTML=D.series.map(s=>`<div class="row"><img src="${esc(s.cover)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(s.title)}</b>${badges(s)}<span class="sub">${s.episodes.length} episode(s) · 👁 ${V['s:'+s.id]||0} reads</span></div><button class="sm" data-a="edit" data-id="${esc(s.id)}">Edit</button><button class="sm danger" data-a="del" data-id="${esc(s.id)}">Delete</button></div>`).join('')||'<p class="sub">No series yet. Create your first one.</p>';
  const cur=$('es').value;$('es').innerHTML=D.series.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');if(D.series.some(s=>s.id===cur))$('es').value=cur;epl();
  const all=[...new Set(D.series.flatMap(s=>s.tags||[]))].sort();$('tl').innerHTML=all.map(t=>`<option value="${esc(t)}">`).join('');
  $('xl').innerHTML=D.sections.map(x=>`<div class="row"><div class="grow"><b>${esc(x.title)}</b><span class="sub">#${esc(x.tag)}</span></div><button class="sm danger" data-id="${esc(x.id)}">Remove</button></div>`).join('')||'<p class="sub">No extra sections yet.</p>'}
-function epl(){const s=D.series.find(x=>x.id===$('es').value);$('el').innerHTML=s&&s.episodes.length?s.episodes.slice().reverse().map(p=>`<div class="row ep"><img src="${esc(p.thumb)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>#${p.n} ${esc(p.title)}</b><span class="sub">${esc(p.date||'')} · ${p.images.length} page(s)</span></div><button class="sm danger" data-n="${p.n}">Delete</button></div>`).join(''):'<p class="sub">No episodes yet.</p>'}
+function epl(){const s=D.series.find(x=>x.id===$('es').value);$('el').innerHTML=s&&s.episodes.length?s.episodes.slice().reverse().map(p=>`<div class="row ep"><img src="${esc(p.thumb)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>#${p.n} ${esc(p.title)}</b><span class="sub">${esc(p.date||'')} · ${p.images.length} page(s) · 👁 ${V['e:'+s.id+':'+p.n]||0}</span></div><button class="sm danger" data-n="${p.n}">Delete</button></div>`).join(''):'<p class="sub">No episodes yet.</p>'}
 $('es').onchange=epl;
 function seg(el,opts,get,set){el.innerHTML=opts.map(o=>`<button type="button" data-v="${o}" class="${get()===o?'on':''}">${o}</button>`).join('');el.onclick=e=>{const v=e.target.dataset.v;if(v){set(v);seg(el,opts,get,set)}}}
-const segs=()=>{seg($('rg'),RT,()=>rating,v=>rating=v);seg($('sa'),SA,()=>status,v=>status=v)};
+const segs=()=>{seg($('rg'),RT,()=>rating,v=>rating=v);seg($('sa'),SA,()=>status,v=>{status=v;$('sx2').value=''})};
 function chips(){$('chips').innerHTML=tags.map((t,i)=>`<span class="chip">#${esc(t)}<button type="button" data-i="${i}" aria-label="Remove tag">×</button></span>`).join('')}
 function addTag(v){v=v.trim().replace(/^#/,'').slice(0,24);if(v&&!tags.includes(v)&&tags.length<8){tags.push(v);chips()}$('ti').value=''}
 $('ti').onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();addTag($('ti').value)}else if(e.key==='Backspace'&&!$('ti').value){tags.pop();chips()}};$('ti').onblur=()=>addTag($('ti').value);
 $('chips').onclick=e=>{const i=e.target.dataset.i;if(i!=null){tags.splice(+i,1);chips()}};
+$('sx2').oninput=()=>{status=$('sx2').value.trim()||'Ongoing';segs()};
 $('ss').oninput=()=>$('sc2').textContent=$('ss').value.length+'/600';
 function drop(el,inp,cb){el.onclick=()=>inp.click();inp.onchange=()=>{cb([...inp.files]);inp.value=''};['dragover','dragenter'].forEach(v=>el.addEventListener(v,e=>{e.preventDefault();el.classList.add('over')}));['dragleave','drop'].forEach(v=>el.addEventListener(v,e=>{e.preventDefault();el.classList.remove('over')}));el.addEventListener('drop',e=>cb([...e.dataTransfer.files]))}
 const pick=fs=>{const g=fs.filter(okf);if(g.length<fs.length)toast('Skipped files that are not PNG/JPG/WEBP/GIF or are over 10 MB.','err');return g};
@@ -102,10 +103,10 @@ drop($('pd'),$('ei'),fs=>{pick(fs).forEach(f=>{f._u=URL.createObjectURL(f);pages
 function pgr(){$('pg').innerHTML=pages.map((f,i)=>`<figure><img src="${f._u}" alt=""><div>${i+1}</div><div><button type="button" data-m="-1" data-i="${i}" ${i?'':'disabled'}>◀</button><button type="button" data-m="1" data-i="${i}" ${i<pages.length-1?'':'disabled'}>▶</button><button type="button" data-m="x" data-i="${i}">✕</button></div></figure>`).join('');
  $('pc').textContent=pages.length?pages.length+' page(s) · '+(pages.reduce((a,f)=>a+f.size,0)/1e6).toFixed(1)+' MB':''}
 $('pg').onclick=e=>{const m=e.target.dataset.m,i=+e.target.dataset.i;if(!m)return;if(m==='x')pages.splice(i,1);else{const j=i+ +m;[pages[i],pages[j]]=[pages[j],pages[i]]}pgr()};
-function resetSeries(){editId=null;tags=[];cover=null;rating='All ages';status='Ongoing';['st','sg','ss'].forEach(i=>$(i).value='');$('ss').oninput();$('cp').innerHTML='';chips();segs();$('sh').textContent='New series';$('mk').textContent='Create series';$('cx').hidden=true}
+function resetSeries(){editId=null;tags=[];cover=null;rating='All ages';status='Ongoing';$('sx2').value='';['st','sg','ss'].forEach(i=>$(i).value='');$('ss').oninput();$('cp').innerHTML='';chips();segs();$('sh').textContent='New series';$('mk').textContent='Create series';$('cx').hidden=true}
 $('cx').onclick=resetSeries;
 $('sl').onclick=async e=>{const id=e.target.dataset.id,a=e.target.dataset.a;if(!id)return;const s=D.series.find(x=>x.id===id);
- if(a==='edit'){resetSeries();editId=id;$('st').value=s.title;$('sg').value=s.genre||'';$('ss').value=s.summary||'';$('ss').oninput();tags=[...(s.tags||[])];rating=s.rating||'All ages';status=s.status||'Ongoing';chips();segs();$('cp').innerHTML=`<img src="${esc(s.cover)}" alt="">`;$('sh').textContent='Edit: '+s.title;$('mk').textContent='Save changes';$('cx').hidden=false;$('st').scrollIntoView({behavior:'smooth',block:'center'})}
+ if(a==='edit'){resetSeries();editId=id;$('st').value=s.title;$('sg').value=s.genre||'';$('ss').value=s.summary||'';$('ss').oninput();tags=[...(s.tags||[])];rating=s.rating||'All ages';status=s.status||'Ongoing';chips();segs();$('sx2').value=SA.includes(status)?'':status;$('cp').innerHTML=`<img src="${esc(s.cover)}" alt="">`;$('sh').textContent='Edit: '+s.title;$('mk').textContent='Save changes';$('cx').hidden=false;$('st').scrollIntoView({behavior:'smooth',block:'center'})}
  if(a==='del'&&confirm('Delete “'+s.title+'” and all its episodes from the site? This cannot be undone here.')){const f=new FormData();f.append('series',id);try{await send('/delete',f,e.target);toast('Series deleted.');if(editId===id)resetSeries();load()}catch(x){toast(x.message,'err')}}};
 $('mk').onclick=async()=>{const t=$('st').value.trim();if(!t)return toast('Add a title.','err');if(!editId&&!cover)return toast('Choose a cover image.','err');addTag($('ti').value);
  const f=new FormData();if(editId)f.append('series',editId);f.append('title',t);f.append('genre',$('sg').value);f.append('tags',tags.join(','));f.append('rating',rating);f.append('status',status);f.append('summary',$('ss').value);if(cover)f.append('cover',cover);
