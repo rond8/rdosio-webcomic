@@ -1,1 +1,16 @@
-{"title":"Webcomic","series":[]}
+{
+  "title": "Webcomic",
+  "series": [
+    {
+      "id": "dwjhew",
+      "title": "dwjhew",
+      "genre": "wje",
+      "summary": "ejeje",
+      "rating": "All ages",
+      "status": "Ongoing",
+      "tags": [],
+      "cover": "comics/dwjhew/cover.webp",
+      "episodes": []
+    }
+  ]
+}
