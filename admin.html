@@ -1,34 +1,26 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Upload a page</title><link rel="stylesheet" href="style.css"></head><body>
-<header><a href="./">← Webcomic</a></header>
-<main><h1>Upload comic pages</h1><p class="meta">Pages are saved straight to your GitHub repo and appear on the site within a minute or two.</p>
-<label>GitHub token (fine-grained, this repo only, Contents: read &amp; write). Stays in this browser only.</label><input id="tok" type="password" autocomplete="off">
-<label>Repository</label><input id="repo" value="rond8/rdosio-webcomic">
-<label>Images (PNG, JPG, WEBP, GIF; several allowed, uploaded in the order chosen)</label><input id="files" type="file" accept="image/*" multiple>
+<header><a href="./">← Webcomic</a><nav><a href="#" id="out" hidden>Log out</a></nav></header>
+<main><p id="warn" class="note" hidden>The upload backend isn't connected yet. See worker/README.md in the repo.</p>
+<section id="login"><h1>Log in</h1><label>Username</label><input id="u" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="pri" id="in">Log in</button><p id="lm"></p></section>
+<section id="up" hidden><h1>Upload comic pages</h1><p class="meta">Logged in as <b id="who"></b>. New pages appear on the site within a minute or two.</p>
+<label>Images (PNG, JPG, WEBP, GIF under 10 MB; several allowed, kept in the order chosen)</label><input id="files" type="file" accept="image/*" multiple>
 <label>Title (blank = “Page N”; with several images it is used as a prefix)</label><input id="title">
 <label>Date</label><input id="date" type="date">
 <label>Author note (optional)</label><textarea id="note" rows="3"></textarea>
-<button class="pri" id="go">Upload</button><p id="log"></p></main>
+<button class="pri" id="go">Upload</button><p id="log"></p></section></main>
+<script src="config.js"></script>
 <script>
-var $=function(i){return document.getElementById(i)},log=function(s){$('log').textContent+=s+'\n'};
-$('tok').value=localStorage.getItem('wc_tok')||'';$('repo').value=localStorage.getItem('wc_repo')||$('repo').value;
-$('date').value=new Date().toISOString().slice(0,10);
-function b64(buf){var s='',b=new Uint8Array(buf);for(var i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)}
-function utf(s){return btoa(unescape(encodeURIComponent(s)))}
-async function api(path,opt){var r=await fetch('https://api.github.com/repos/'+$('repo').value.trim()+'/contents/'+path,Object.assign({headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'}},opt));
-  var j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j}
-$('go').onclick=async function(){
-  var fs=[].slice.call($('files').files);$('log').textContent='';
-  if(!$('tok').value||!fs.length){log('Add your token and choose at least one image.');return}
-  localStorage.setItem('wc_tok',$('tok').value.trim());localStorage.setItem('wc_repo',$('repo').value.trim());$('go').disabled=true;
-  try{
-    var cj=await api('comics.json?t='+Date.now()),data=JSON.parse(decodeURIComponent(escape(atob(cj.content.replace(/\s/g,''))))),added=0;
-    for(var i=0;i<fs.length;i++){var f=fs[i],n=data.comics.length+1,ext=(f.name.split('.').pop()||'png').toLowerCase().replace(/[^a-z0-9]/g,'');
-      var path='comics/'+String(n).padStart(3,'0')+'-'+Date.now()+'.'+ext;log('Uploading '+f.name+'…');
-      await api(path,{method:'PUT',body:JSON.stringify({message:'Add comic page '+n,content:b64(await f.arrayBuffer())})});
-      var t=$('title').value.trim();data.comics.push({title:fs.length>1&&t?t+' '+(i+1):(t||'Page '+n),date:$('date').value,file:path,note:i==fs.length-1?$('note').value.trim():''});added++}
-    await api('comics.json',{method:'PUT',body:JSON.stringify({message:'Update comics list',content:utf(JSON.stringify(data,null,2)),sha:cj.sha})});
-    log('Done! '+added+' page(s) added. Live in a minute or two.');$('files').value='';
-  }catch(e){log('Error: '+e.message+'\n(If this says Bad credentials or Not Found, check the token and repo name.)')}
-  $('go').disabled=false};
+var $=function(i){return document.getElementById(i)},A=window.WC_API||'';
+function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;$('who').textContent=sessionStorage.getItem('wc_u')||''}
+if(!A)$('warn').hidden=false;$('date').value=new Date().toISOString().slice(0,10);show();
+$('out').onclick=function(e){e.preventDefault();sessionStorage.clear();show()};
+$('in').onclick=async function(){$('lm').textContent='';if(!A){$('lm').textContent='Backend not connected.';return}
+  try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:$('u').value.trim(),password:$('pw').value})}),j=await r.json();
+  if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);sessionStorage.setItem('wc_u',j.user);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};
+$('go').onclick=async function(){var fs=$('files').files;$('log').textContent='';if(!fs.length){$('log').textContent='Choose at least one image.';return}
+  var f=new FormData();[].forEach.call(fs,function(x){f.append('files',x)});['title','date','note'].forEach(function(k){f.append(k,$(k).value)});$('go').disabled=true;$('log').textContent='Uploading…';
+  try{var r=await fetch(A+'/upload',{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('wc_t')},body:f}),j=await r.json();
+  if(r.status==401){sessionStorage.clear();show()}if(!r.ok)throw new Error(j.error);$('log').textContent='Done! '+j.added+' page(s) added. Live in a minute or two.';$('files').value=''}
+  catch(e){$('log').textContent='Error: '+e.message}$('go').disabled=false};
 </script></body></html>
