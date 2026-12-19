@@ -8,19 +8,27 @@
 <label>Tags (separate with commas)</label><input id="sx" placeholder="action, school, magic">
 <label>Rated</label><select id="sr"><option>All ages</option><option>13+</option><option>16+</option><option>18+</option></select>
 <label>Status</label><select id="sa"><option>Under development</option><option selected>Ongoing</option><option>Completed</option></select>
-<label>Summary</label><textarea id="ss" rows="3"></textarea><label>Cover image (portrait works best; required for a new series, optional when editing)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Save series</button></section>
+<label>Summary</label><textarea id="ss" rows="3"></textarea><label>Cover image (portrait works best; required for a new series, optional when editing)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Save series</button> <button id="rm" type="button" style="color:#d92d3a">Delete series</button></section>
 <section class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et"><label>Date</label><input id="ed" type="date">
 <label>Thumbnail (optional, first page is used if empty)</label><input id="eh" type="file" accept="image/*">
 <label>Pages in reading order (top to bottom; PNG, JPG, WEBP, GIF under 10 MB each)</label><input id="ei" type="file" accept="image/*" multiple>
-<label>Author note (optional)</label><textarea id="en" rows="2"></textarea><button class="pri" id="go">Publish episode</button></section><p id="log"></p></div></main>
+<label>Author note (optional)</label><textarea id="en" rows="2"></textarea><button class="pri" id="go">Publish episode</button></section><section class="box"><h2>Delete an episode</h2><p class="sub">Pick the series in “New episode” above, then the episode here.</p><select id="de"></select><button id="rmep" style="color:#d92d3a">Delete episode</button></section>
+<section class="box"><h2>Home sections (browse by tag)</h2><p class="sub">“Originals” always shows every series. Add more sections that gather series by tag.</p><div id="sl"></div><label>Section name</label><input id="sn" placeholder="Romance Picks"><label>Tag</label><input id="sgt" placeholder="romance"><button class="pri" id="sadd">Add section</button></section>
+<p id="log"></p></div></main>
 <script src="config.js"></script>
 <script>
 var $=function(i){return document.getElementById(i)},A=window.WC_API||'';
 function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;if(t)load()}
 var D={series:[]};
 function fill(){var s=D.series.filter(function(x){return x.id==$('sm').value})[0]||{};$('st').value=s.title||'';$('sg').value=s.genre||'';$('sx').value=(s.tags||[]).join(', ');$('sr').value=s.rating||'All ages';$('sa').value=s.status||'Ongoing';$('ss').value=s.summary||''}
-function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];var o=D.series.map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('');$('es').innerHTML=o;$('sm').innerHTML='<option value="">+ New series</option>'+o;fill()})}
-$('sm').onchange=fill;
+function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];var o=D.series.map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('');$('es').innerHTML=o;$('sm').innerHTML='<option value="">+ New series</option>'+o;fill();fillEp();secs()})}
+$('sm').onchange=fill;$('es').onchange=fillEp;
+function fillEp(){var s=D.series.filter(function(x){return x.id==$('es').value})[0];$('de').innerHTML=s?s.episodes.map(function(p){return'<option value="'+p.n+'">#'+p.n+' '+p.title.replace(/[<&]/g,'')+'</option>'}).join(''):''}
+function secs(){$('sl').innerHTML=(D.sections||[]).map(function(x){return'<p>'+x.title.replace(/[<&]/g,'')+' <span class="sub">#'+x.tag.replace(/[<&]/g,'')+'</span> <button data-id="'+x.id+'">Remove</button></p>'}).join('')||'<p class="sub">No extra sections yet.</p>'}
+$('sl').onclick=function(e){var id=e.target.dataset&&e.target.dataset.id;if(!id||!confirm('Remove this section? (Series are not deleted.)'))return;var f=new FormData();f.append('id',id);send('/section-delete',f,e.target)};
+$('sadd').onclick=function(){var f=new FormData();f.append('title',$('sn').value);f.append('tag',$('sgt').value);send('/section',f,$('sadd'))};
+$('rm').onclick=function(){var id=$('sm').value;if(!id){$('log').textContent='Choose an existing series to delete.';return}if(!confirm('Delete this series and all its episodes from the site? This cannot be undone here.'))return;var f=new FormData();f.append('series',id);send('/delete',f,$('rm'))};
+$('rmep').onclick=function(){var s=$('es').value,n=$('de').value;if(!s||!n){$('log').textContent='Choose a series and episode.';return}if(!confirm('Delete episode #'+n+'? Later episodes will be renumbered.'))return;var f=new FormData();f.append('series',s);f.append('episode',n);send('/delete',f,$('rmep'))};
 if(!A)$('warn').hidden=false;$('ed').value=new Date().toISOString().slice(0,10);show();
 $('out').onclick=function(e){e.preventDefault();sessionStorage.clear();show()};
 $('in').onclick=async function(){$('lm').textContent='';try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};

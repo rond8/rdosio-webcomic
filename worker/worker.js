@@ -29,9 +29,21 @@ export default {
         const p = btoa(JSON.stringify({ e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
         return out({ token: p + '.' + (await sign(env, p)) });
       }
-      if (req.method !== 'POST' || !['/series', '/update', '/episode'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
+      const done = (ok) => (ok ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502));
+      if (path === '/section') {
+        const title = t('title', 40), tag = t('tag', 24).replace(/^#/, '');
+        if (!title || !tag) return out({ error: 'Add a section name and a tag.' }, 400);
+        return done(await save(env, (d) => { (d.sections = d.sections || []).push({ id: slug(title) + '-' + Date.now().toString(36), title, tag }); }, 'Add section ' + title));
+      }
+      if (path === '/section-delete') { const id = t('id', 80); return done(await save(env, (d) => { d.sections = (d.sections || []).filter((s) => s.id !== id); }, 'Remove section')); }
+      if (path === '/delete') {
+        const sid = t('series', 80), n = parseInt(f.get('episode') || '0', 10), { data } = await rd(env), s0 = data.series.find((x) => x.id === sid);
+        if (!s0 || (n && !s0.episodes[n - 1])) return out({ error: 'Not found.' }, 400);
+        return done(await save(env, (d) => { if (n) { const s = d.series.find((x) => x.id === sid); s.episodes.splice(n - 1, 1); s.episodes.forEach((e, i) => (e.n = i + 1)); } else d.series = d.series.filter((x) => x.id !== sid); }, n ? 'Delete episode ' + n + ' of ' + sid : 'Delete series ' + sid));
+      }
       if (path === '/update') {
         const sid = t('series', 80), title = t('title', 80), cover = f.get('cover'), { data } = await rd(env);
         if (!title || !data.series.some((x) => x.id === sid)) return out({ error: 'Choose a series and a title.' }, 400);
