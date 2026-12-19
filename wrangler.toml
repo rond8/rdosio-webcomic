@@ -1,0 +1,7 @@
+name = "rdosio-webcomic"
+main = "worker/worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "rond8/rdosio-webcomic"
+ALLOWED_ORIGIN = "https://webcomic.rdosio.shop"

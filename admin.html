@@ -1,26 +1,25 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Upload a page</title><link rel="stylesheet" href="style.css"></head><body>
-<header><a href="./">← Webcomic</a><nav><a href="#" id="out" hidden>Log out</a></nav></header>
-<main><p id="warn" class="note" hidden>The upload backend isn't connected yet. See worker/README.md in the repo.</p>
-<section id="login"><h1>Log in</h1><label>Username</label><input id="u" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="pri" id="in">Log in</button><p id="lm"></p></section>
-<section id="up" hidden><h1>Upload comic pages</h1><p class="meta">Logged in as <b id="who"></b>. New pages appear on the site within a minute or two.</p>
-<label>Images (PNG, JPG, WEBP, GIF under 10 MB; several allowed, kept in the order chosen)</label><input id="files" type="file" accept="image/*" multiple>
-<label>Title (blank = “Page N”; with several images it is used as a prefix)</label><input id="title">
-<label>Date</label><input id="date" type="date">
-<label>Author note (optional)</label><textarea id="note" rows="3"></textarea>
-<button class="pri" id="go">Upload</button><p id="log"></p></section></main>
+<title>Owner upload</title><link rel="stylesheet" href="style.css"></head><body>
+<header><div><a class="brand" href="./">← Webcomic</a><nav><a href="#" id="out" hidden>Log out</a></nav></div></header>
+<main><p id="warn" class="note" hidden>The upload backend isn't connected yet.</p>
+<section id="login" class="box"><h2>Owner login</h2><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="pri" id="in">Log in</button><p id="lm"></p></section>
+<div id="up" hidden>
+<section class="box"><h2>New series</h2><label>Title</label><input id="st"><label>Genre</label><input id="sg" placeholder="Fantasy, Romance, Comedy…"><label>Summary</label><textarea id="ss" rows="3"></textarea>
+<label>Cover image (portrait works best)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Create series</button></section>
+<section class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et"><label>Date</label><input id="ed" type="date">
+<label>Thumbnail (optional, first page is used if empty)</label><input id="eh" type="file" accept="image/*">
+<label>Pages in reading order (top to bottom; PNG, JPG, WEBP, GIF under 10 MB each)</label><input id="ei" type="file" accept="image/*" multiple>
+<label>Author note (optional)</label><textarea id="en" rows="2"></textarea><button class="pri" id="go">Publish episode</button></section><p id="log"></p></div></main>
 <script src="config.js"></script>
 <script>
 var $=function(i){return document.getElementById(i)},A=window.WC_API||'';
-function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;$('who').textContent=sessionStorage.getItem('wc_u')||''}
-if(!A)$('warn').hidden=false;$('date').value=new Date().toISOString().slice(0,10);show();
+function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;if(t)load()}
+function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){$('es').innerHTML=(d.series||[]).map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('')})}
+if(!A)$('warn').hidden=false;$('ed').value=new Date().toISOString().slice(0,10);show();
 $('out').onclick=function(e){e.preventDefault();sessionStorage.clear();show()};
-$('in').onclick=async function(){$('lm').textContent='';if(!A){$('lm').textContent='Backend not connected.';return}
-  try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:$('u').value.trim(),password:$('pw').value})}),j=await r.json();
-  if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);sessionStorage.setItem('wc_u',j.user);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};
-$('go').onclick=async function(){var fs=$('files').files;$('log').textContent='';if(!fs.length){$('log').textContent='Choose at least one image.';return}
-  var f=new FormData();[].forEach.call(fs,function(x){f.append('files',x)});['title','date','note'].forEach(function(k){f.append(k,$(k).value)});$('go').disabled=true;$('log').textContent='Uploading…';
-  try{var r=await fetch(A+'/upload',{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('wc_t')},body:f}),j=await r.json();
-  if(r.status==401){sessionStorage.clear();show()}if(!r.ok)throw new Error(j.error);$('log').textContent='Done! '+j.added+' page(s) added. Live in a minute or two.';$('files').value=''}
-  catch(e){$('log').textContent='Error: '+e.message}$('go').disabled=false};
+$('in').onclick=async function(){$('lm').textContent='';try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};
+async function send(path,f,btn){$('log').textContent='Uploading…';btn.disabled=true;try{var r=await fetch(A+path,{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('wc_t')},body:f}),j=await r.json();
+  if(r.status==401){sessionStorage.clear();show()}if(!r.ok)throw new Error(j.error);$('log').textContent='Done! Live in a minute or two.';load()}catch(e){$('log').textContent='Error: '+e.message}btn.disabled=false}
+$('mk').onclick=function(){var f=new FormData();f.append('title',$('st').value);f.append('genre',$('sg').value);f.append('summary',$('ss').value);if($('sc').files[0])f.append('cover',$('sc').files[0]);send('/series',f,$('mk'))};
+$('go').onclick=function(){var f=new FormData();f.append('series',$('es').value);f.append('title',$('et').value);f.append('date',$('ed').value);f.append('note',$('en').value);if($('eh').files[0])f.append('thumb',$('eh').files[0]);[].forEach.call($('ei').files,function(x){f.append('images',x)});send('/episode',f,$('go'))};
 </script></body></html>

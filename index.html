@@ -1,26 +1,21 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Webcomic</title><meta name="description" content="Read the webcomic by RD Osio."><link rel="stylesheet" href="style.css"></head><body>
-<header><a href="./" id="site">Webcomic</a><nav><a href="#archive">Archive</a><a href="https://apps.rdosio.shop">RD Osio</a></nav></header>
-<main><div id="view"></div><h2 id="archive" style="margin-top:36px">Archive</h2><div class="grid" id="grid"></div></main>
+<title>Webcomic</title><meta name="description" content="Original webcomics by RD Osio."><link rel="stylesheet" href="style.css"></head><body>
+<header><div><a class="brand" href="#/" id="site">Webcomic</a><nav><a href="#/">Originals</a><a href="https://apps.rdosio.shop">RD Osio</a></nav></div></header><main id="app"></main>
 <script>
-var V=document.getElementById('view'),G=document.getElementById('grid'),list=[];
+var D={series:[]},app=document.getElementById('app');
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function cur(){var n=parseInt(location.hash.slice(1),10);return n>=1&&n<=list.length?n:list.length}
-function go(n){location.hash=n===list.length?'':n}
-function render(){
-  if(!list.length){V.innerHTML='<p class="note">No pages yet. The first one is coming soon!</p>';G.innerHTML='';return}
-  var n=cur(),c=list[n-1];
-  V.innerHTML='<h1>'+esc(c.title)+'</h1><p class="meta">Page '+n+' of '+list.length+(c.date?' · '+esc(c.date):'')+'</p>'+
-  '<div class="page"><img src="'+esc(c.file)+'" alt="'+esc(c.title)+'"></div>'+(c.note?'<div class="note">'+esc(c.note)+'</div>':'')+
-  '<div class="nav"><button id="f"'+(n==1?' disabled':'')+'>« First</button><button id="p"'+(n==1?' disabled':'')+'>‹ Prev</button><button id="x" class="pri"'+(n==list.length?' disabled':'')+'>Next ›</button><button id="l"'+(n==list.length?' disabled':'')+'>Latest »</button></div>';
-  document.getElementById('f').onclick=function(){go(1)};document.getElementById('p').onclick=function(){go(n-1)};
-  document.getElementById('x').onclick=function(){go(n+1)};document.getElementById('l').onclick=function(){go(list.length)};
-  document.title=c.title+' | '+document.getElementById('site').textContent;
-  G.innerHTML=list.map(function(p,i){return'<a href="#'+(i+1)+'"'+(i+1==n?' aria-current="page"':'')+'><img src="'+esc(p.file)+'" alt="" loading="lazy">'+(i+1)+'. '+esc(p.title)+'</a>'}).join('');
-}
-addEventListener('hashchange',function(){render();scrollTo(0,0)});
-addEventListener('keydown',function(e){if(/INPUT|TEXTAREA/.test(e.target.tagName))return;var n=cur();if(e.key==='ArrowLeft'&&n>1)go(n-1);if(e.key==='ArrowRight'&&n<list.length)go(n+1)});
-fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
-  if(d.title){document.getElementById('site').textContent=d.title}list=d.comics||[];render();
-}).catch(function(){V.innerHTML='<p class="note">Could not load the comic. Please refresh.</p>'});
+function S(id){return D.series.filter(function(s){return s.id===id})[0]}
+function home(){document.title=D.title;app.innerHTML=D.series.length?'<h2>Originals</h2><div class="shelf">'+D.series.map(function(s){return'<a class="card" href="#/s/'+esc(s.id)+'"><img src="'+esc(s.cover)+'" alt=""><b>'+esc(s.title)+'</b><span>'+esc(s.genre)+'</span><i>'+s.episodes.length+' episodes</i></a>'}).join('')+'</div>':'<p class="note">No series yet. Coming soon!</p>'}
+function series(s){document.title=s.title+' | '+D.title;var e=s.episodes,rev=e.slice().reverse();
+  app.innerHTML='<div class="hero"><img src="'+esc(s.cover)+'" alt=""><div><span class="genre">'+esc(s.genre)+'</span><h1>'+esc(s.title)+'</h1><p>'+esc(s.summary)+'</p>'+(e.length?'<a class="btn pri" href="#/s/'+esc(s.id)+'/1">Read first episode</a> <a class="btn" href="#/s/'+esc(s.id)+'/'+e.length+'">Latest</a>':'<p class="sub">Episodes coming soon.</p>')+'</div></div>'+
+  '<div class="eps">'+rev.map(function(p){return'<a href="#/s/'+esc(s.id)+'/'+p.n+'"><img src="'+esc(p.thumb)+'" alt="" loading="lazy"><span><b>'+esc(p.title)+'</b><span class="sub">#'+p.n+(p.date?' · '+esc(p.date):'')+'</span></span></a>'}).join('')+'</div>'}
+function episode(s,n){var p=s.episodes[n-1];if(!p)return series(s);document.title=p.title+' | '+s.title;var b='#/s/'+esc(s.id);
+  app.innerHTML='<p class="sub"><a href="'+b+'">‹ '+esc(s.title)+'</a> · #'+n+'</p><h2>'+esc(p.title)+'</h2><div class="strip">'+p.images.map(function(i){return'<img src="'+esc(i)+'" alt="" loading="lazy">'}).join('')+'</div>'+(p.note?'<div class="note">'+esc(p.note)+'</div>':'')+
+  '<div class="rnav">'+(n>1?'<a class="btn" href="'+b+'/'+(n-1)+'">‹ Prev</a>':'')+'<a class="btn" href="'+b+'">Episodes</a>'+(n<s.episodes.length?'<a class="btn pri" href="'+b+'/'+(n+1)+'">Next ›</a>':'')+'</div>'}
+function route(){var h=location.hash.replace(/^#\/?/,'').split('/').filter(Boolean),s=h[0]=='s'&&S(h[1]);
+  if(!s)home();else if(h[2])episode(s,parseInt(h[2],10));else series(s);scrollTo(0,0)}
+addEventListener('hashchange',route);
+addEventListener('keydown',function(e){var h=location.hash.replace(/^#\/?/,'').split('/'),n=parseInt(h[2],10);if(h[0]!='s'||!n)return;var s=S(h[1]);
+  if(e.key=='ArrowLeft'&&n>1)location.hash='#/s/'+h[1]+'/'+(n-1);if(e.key=='ArrowRight'&&s&&n<s.episodes.length)location.hash='#/s/'+h[1]+'/'+(n+1)});
+fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];document.getElementById('site').textContent=D.title||'Webcomic';route()}).catch(function(){app.innerHTML='<p class="note">Could not load. Please refresh.</p>'});
 </script></body></html>

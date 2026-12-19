@@ -1,76 +1,53 @@
-// Cloudflare Worker: login + upload API for the webcomic site.
-// Secrets/vars: GITHUB_TOKEN (secret), SESSION_SECRET (secret), USERS (secret, JSON like {"rd":"password"}),
-// REPO (var, "rond8/rdosio-webcomic"), ALLOWED_ORIGIN (var, "https://webcomic.rdosio.shop")
+// Cloudflare Worker: owner-only login + upload API. Secrets: GITHUB_TOKEN, SESSION_SECRET, OWNER_PASSWORD. Vars: REPO, ALLOWED_ORIGIN.
 const enc = new TextEncoder();
-const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function sign(env, msg) {
-  const k = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
-}
-async function same(a, b) {
-  const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const u = new Uint8Array(x), v = new Uint8Array(y); let d = 0;
-  for (let i = 0; i < 32; i++) d |= u[i] ^ v[i];
-  return d === 0;
-}
-async function who(env, req) {
-  const t = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
-  const [p, s] = t.split('.');
-  if (!p || !s || !(await same(s, await sign(env, p)))) return null;
-  try { const o = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))); return o.e > Date.now() ? o.u : null; } catch (e) { return null; }
-}
-const gh = (env, path, opt = {}) => fetch('https://api.github.com/repos/' + env.REPO + '/contents/' + path, {
-  ...opt, headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'User-Agent': 'webcomic-worker', ...(opt.headers || {}) } });
-function toB64(buf) { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); }
-const utf = (s) => btoa(String.fromCharCode(...enc.encode(s)));
+async function sign(env, m) { const k = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(m))); }
+async function same(a, b) { const [x, y] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]); const u = new Uint8Array(x), v = new Uint8Array(y); let d = 0; for (let i = 0; i < 32; i++) d |= u[i] ^ v[i]; return d === 0; }
+async function authed(env, req) { const [p, s] = (req.headers.get('Authorization') || '').replace(/^Bearer /, '').split('.'); if (!p || !s || !(await same(s, await sign(env, p)))) return false; try { return JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/'))).e > Date.now(); } catch (e) { return false; } }
+const gh = (env, path, o = {}) => fetch('https://api.github.com/repos/' + env.REPO + '/contents/' + path, { ...o, headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'User-Agent': 'webcomic-worker' } });
+const toB64 = (buf) => { let s = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768)); return btoa(s); };
+const rd = async (env) => { const c = await (await gh(env, 'comics.json?t=' + Date.now())).json(); return { sha: c.sha, data: JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.content.replace(/\s/g, '')), (x) => x.charCodeAt(0)))) }; };
+async function save(env, fn, msg) { for (let a = 0; a < 4; a++) { const { sha, data } = await rd(env); fn(data); const r = await gh(env, 'comics.json', { method: 'PUT', body: JSON.stringify({ message: msg, content: toB64(enc.encode(JSON.stringify(data, null, 2))), sha }) }); if (r.ok) return true; await sleep(500); } return false; }
+async function put(env, path, file, msg) { const r = await gh(env, path, { method: 'PUT', body: JSON.stringify({ message: msg, content: toB64(await file.arrayBuffer()) }) }); return r.ok ? null : 'GitHub rejected ' + file.name + ': ' + (await r.json()).message; }
+const okImg = (f) => f && f.name && ({ png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 })[f.name.split('.').pop().toLowerCase()] && f.size <= 10e6;
+const ext = (f) => f.name.split('.').pop().toLowerCase();
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
 export default {
   async fetch(req, env) {
     const cors = { 'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN, 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', Vary: 'Origin' };
-    const out = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...cors } });
+    const out = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', ...cors } });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const path = new URL(req.url).pathname;
     try {
       if (path === '/login' && req.method === 'POST') {
-        const { user, password } = await req.json();
-        const users = JSON.parse(env.USERS);
-        const ok = Object.prototype.hasOwnProperty.call(users, user) && (await same(String(password), String(users[user])));
-        if (!ok) { await sleep(1000); return out({ error: 'Wrong username or password.' }, 401); }
-        const p = btoa(JSON.stringify({ u: user, e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
-        return out({ token: p + '.' + (await sign(env, p)), user });
+        const { password } = await req.json();
+        if (!(await same(String(password), String(env.OWNER_PASSWORD)))) { await sleep(1000); return out({ error: 'Wrong password.' }, 401); }
+        const p = btoa(JSON.stringify({ e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
+        return out({ token: p + '.' + (await sign(env, p)) });
       }
-      if (path === '/upload' && req.method === 'POST') {
-        const user = await who(env, req);
-        if (!user) return out({ error: 'Please log in again.' }, 401);
-        const f = await req.formData();
-        const files = f.getAll('files').filter((x) => x && x.name);
-        if (!files.length) return out({ error: 'Choose at least one image.' }, 400);
-        const title = String(f.get('title') || '').trim().slice(0, 120), note = String(f.get('note') || '').trim().slice(0, 1000);
-        const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : new Date().toISOString().slice(0, 10);
-        const ok = { png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 };
-        for (const x of files) { if (!ok[(x.name.split('.').pop() || '').toLowerCase()] || x.size > 10e6) return out({ error: x.name + ': use PNG/JPG/WEBP/GIF under 10 MB.' }, 400); }
-        const cur = await (await gh(env, 'comics.json?t=' + Date.now())).json();
-        const base = JSON.parse(decodeURIComponent(escape(atob(cur.content.replace(/\s/g, '')))));
-        const entries = [];
-        for (let i = 0; i < files.length; i++) {
-          const ext = files[i].name.split('.').pop().toLowerCase(), n = base.comics.length + 1 + i;
-          const p = 'comics/' + String(n).padStart(3, '0') + '-' + Date.now() + '-' + i + '.' + ext;
-          const r = await gh(env, p, { method: 'PUT', body: JSON.stringify({ message: 'Add comic page ' + n + ' (by ' + user + ')', content: toB64(await files[i].arrayBuffer()) }) });
-          if (!r.ok) return out({ error: 'GitHub rejected the image: ' + (await r.json()).message }, 502);
-          entries.push({ title: files.length > 1 && title ? title + ' ' + (i + 1) : title || 'Page ' + n, date, file: p, note: i === files.length - 1 ? note : '' });
-        }
-        for (let a = 0; a < 4; a++) {
-          const c = await (await gh(env, 'comics.json?t=' + Date.now())).json();
-          const d = JSON.parse(decodeURIComponent(escape(atob(c.content.replace(/\s/g, '')))));
-          d.comics.push(...entries);
-          const r = await gh(env, 'comics.json', { method: 'PUT', body: JSON.stringify({ message: 'Update comics list', content: utf(JSON.stringify(d, null, 2)), sha: c.sha }) });
-          if (r.ok) return out({ ok: true, added: entries.length });
-          await sleep(500);
-        }
-        return out({ error: 'Could not update the comic list. Try again.' }, 502);
+      if (req.method !== 'POST' || !['/series', '/episode'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
+      const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
+      if (path === '/series') {
+        const title = t('title', 80), cover = f.get('cover');
+        if (!title || !okImg(cover)) return out({ error: 'Add a title and a cover image (PNG/JPG/WEBP/GIF under 10 MB).' }, 400);
+        const { data } = await rd(env); let id = slug(title); if (data.series.some((s) => s.id === id)) id += '-' + Date.now().toString(36);
+        const cp = 'comics/' + id + '/cover.' + ext(cover), e = await put(env, cp, cover, 'Add cover for ' + title);
+        if (e) return out({ error: e }, 502);
+        return (await save(env, (d) => d.series.push({ id, title, genre: t('genre', 40), summary: t('summary', 600), cover: cp, episodes: [] }), 'Add series ' + title)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
       }
-      return out({ error: 'Not found' }, 404);
+      const imgs = f.getAll('images'), thumb = f.get('thumb'), sid = t('series', 80), title = t('title', 120);
+      if (!imgs.length || !title || ![...imgs, ...(thumb && thumb.name ? [thumb] : [])].every(okImg)) return out({ error: 'Add a title and at least one valid image (PNG/JPG/WEBP/GIF under 10 MB).' }, 400);
+      const { data } = await rd(env), s = data.series.find((x) => x.id === sid);
+      if (!s) return out({ error: 'Choose a series.' }, 400);
+      const n = s.episodes.length + 1, dir = 'comics/' + sid + '/' + String(n).padStart(3, '0') + '-' + Date.now().toString(36), paths = [];
+      for (let i = 0; i < imgs.length; i++) { const p = dir + '-' + String(i + 1).padStart(2, '0') + '.' + ext(imgs[i]), e = await put(env, p, imgs[i], 'Add episode ' + n + ' page ' + (i + 1)); if (e) return out({ error: e }, 502); paths.push(p); }
+      let th = paths[0]; if (thumb && thumb.name) { th = dir + '-thumb.' + ext(thumb); const e = await put(env, th, thumb, 'Add episode ' + n + ' thumbnail'); if (e) return out({ error: e }, 502); }
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : new Date().toISOString().slice(0, 10);
+      const ep = { n, title, date, note: t('note', 1000), thumb: th, images: paths };
+      return (await save(env, (d) => { const x = d.series.find((y) => y.id === sid); ep.n = x.episodes.length + 1; x.episodes.push(ep); }, 'Add episode ' + n + ' to ' + sid)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
     } catch (e) { return out({ error: 'Server error: ' + e.message }, 500); }
   },
 };
