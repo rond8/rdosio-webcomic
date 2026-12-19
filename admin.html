@@ -4,8 +4,11 @@
 <main><p id="warn" class="note" hidden>The upload backend isn't connected yet.</p>
 <section id="login" class="box"><h2>Owner login</h2><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="pri" id="in">Log in</button><p id="lm"></p></section>
 <div id="up" hidden>
-<section class="box"><h2>New series</h2><label>Title</label><input id="st"><label>Genre</label><input id="sg" placeholder="Fantasy, Romance, Comedy…"><label>Summary</label><textarea id="ss" rows="3"></textarea>
-<label>Cover image (portrait works best)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Create series</button></section>
+<section class="box"><h2>Series</h2><label>Create new or edit existing</label><select id="sm"></select><label>Title</label><input id="st"><label>Genre</label><input id="sg" placeholder="Fantasy, Romance, Comedy…">
+<label>Tags (separate with commas)</label><input id="sx" placeholder="action, school, magic">
+<label>Rated</label><select id="sr"><option>All ages</option><option>13+</option><option>16+</option><option>18+</option></select>
+<label>Status</label><select id="sa"><option>Under development</option><option selected>Ongoing</option><option>Completed</option></select>
+<label>Summary</label><textarea id="ss" rows="3"></textarea><label>Cover image (portrait works best; required for a new series, optional when editing)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Save series</button></section>
 <section class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et"><label>Date</label><input id="ed" type="date">
 <label>Thumbnail (optional, first page is used if empty)</label><input id="eh" type="file" accept="image/*">
 <label>Pages in reading order (top to bottom; PNG, JPG, WEBP, GIF under 10 MB each)</label><input id="ei" type="file" accept="image/*" multiple>
@@ -14,12 +17,15 @@
 <script>
 var $=function(i){return document.getElementById(i)},A=window.WC_API||'';
 function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;if(t)load()}
-function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){$('es').innerHTML=(d.series||[]).map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('')})}
+var D={series:[]};
+function fill(){var s=D.series.filter(function(x){return x.id==$('sm').value})[0]||{};$('st').value=s.title||'';$('sg').value=s.genre||'';$('sx').value=(s.tags||[]).join(', ');$('sr').value=s.rating||'All ages';$('sa').value=s.status||'Ongoing';$('ss').value=s.summary||''}
+function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];var o=D.series.map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('');$('es').innerHTML=o;$('sm').innerHTML='<option value="">+ New series</option>'+o;fill()})}
+$('sm').onchange=fill;
 if(!A)$('warn').hidden=false;$('ed').value=new Date().toISOString().slice(0,10);show();
 $('out').onclick=function(e){e.preventDefault();sessionStorage.clear();show()};
 $('in').onclick=async function(){$('lm').textContent='';try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};
 async function send(path,f,btn){$('log').textContent='Uploading…';btn.disabled=true;try{var r=await fetch(A+path,{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('wc_t')},body:f}),j=await r.json();
   if(r.status==401){sessionStorage.clear();show()}if(!r.ok)throw new Error(j.error);$('log').textContent='Done! Live in a minute or two.';load()}catch(e){$('log').textContent='Error: '+e.message}btn.disabled=false}
-$('mk').onclick=function(){var f=new FormData();f.append('title',$('st').value);f.append('genre',$('sg').value);f.append('summary',$('ss').value);if($('sc').files[0])f.append('cover',$('sc').files[0]);send('/series',f,$('mk'))};
+$('mk').onclick=function(){var f=new FormData();f.append('series',$('sm').value);f.append('title',$('st').value);f.append('genre',$('sg').value);f.append('tags',$('sx').value);f.append('rating',$('sr').value);f.append('status',$('sa').value);f.append('summary',$('ss').value);if($('sc').files[0])f.append('cover',$('sc').files[0]);send($('sm').value?'/update':'/series',f,$('mk'))};
 $('go').onclick=function(){var f=new FormData();f.append('series',$('es').value);f.append('title',$('et').value);f.append('date',$('ed').value);f.append('note',$('en').value);if($('eh').files[0])f.append('thumb',$('eh').files[0]);[].forEach.call($('ei').files,function(x){f.append('images',x)});send('/episode',f,$('go'))};
 </script></body></html>

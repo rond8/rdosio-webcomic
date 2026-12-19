@@ -12,6 +12,8 @@ async function save(env, fn, msg) { for (let a = 0; a < 4; a++) { const { sha, d
 async function put(env, path, file, msg) { const r = await gh(env, path, { method: 'PUT', body: JSON.stringify({ message: msg, content: toB64(await file.arrayBuffer()) }) }); return r.ok ? null : 'GitHub rejected ' + file.name + ': ' + (await r.json()).message; }
 const okImg = (f) => f && f.name && ({ png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 })[f.name.split('.').pop().toLowerCase()] && f.size <= 10e6;
 const ext = (f) => f.name.split('.').pop().toLowerCase();
+const RATINGS = ['All ages', '13+', '16+', '18+'], STATUSES = ['Under development', 'Ongoing', 'Completed'];
+const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: STATUSES.includes(f.get('status')) ? f.get('status') : 'Ongoing', tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
 export default {
@@ -27,16 +29,23 @@ export default {
         const p = btoa(JSON.stringify({ e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
         return out({ token: p + '.' + (await sign(env, p)) });
       }
-      if (req.method !== 'POST' || !['/series', '/episode'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
+      if (path === '/update') {
+        const sid = t('series', 80), title = t('title', 80), cover = f.get('cover'), { data } = await rd(env);
+        if (!title || !data.series.some((x) => x.id === sid)) return out({ error: 'Choose a series and a title.' }, 400);
+        let cp = null;
+        if (cover && cover.name) { if (!okImg(cover)) return out({ error: 'Cover must be PNG/JPG/WEBP/GIF under 10 MB.' }, 400); cp = 'comics/' + sid + '/cover-' + Date.now().toString(36) + '.' + ext(cover); const e = await put(env, cp, cover, 'Update cover for ' + title); if (e) return out({ error: e }, 502); }
+        return (await save(env, (d) => { const s = d.series.find((x) => x.id === sid); Object.assign(s, { title }, meta(f, t)); if (cp) s.cover = cp; }, 'Update series ' + title)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
+      }
       if (path === '/series') {
         const title = t('title', 80), cover = f.get('cover');
         if (!title || !okImg(cover)) return out({ error: 'Add a title and a cover image (PNG/JPG/WEBP/GIF under 10 MB).' }, 400);
         const { data } = await rd(env); let id = slug(title); if (data.series.some((s) => s.id === id)) id += '-' + Date.now().toString(36);
         const cp = 'comics/' + id + '/cover.' + ext(cover), e = await put(env, cp, cover, 'Add cover for ' + title);
         if (e) return out({ error: e }, 502);
-        return (await save(env, (d) => d.series.push({ id, title, genre: t('genre', 40), summary: t('summary', 600), cover: cp, episodes: [] }), 'Add series ' + title)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
+        return (await save(env, (d) => d.series.push({ id, title, ...meta(f, t), cover: cp, episodes: [] }), 'Add series ' + title)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
       }
       const imgs = f.getAll('images'), thumb = f.get('thumb'), sid = t('series', 80), title = t('title', 120);
       if (!imgs.length || !title || ![...imgs, ...(thumb && thumb.name ? [thumb] : [])].every(okImg)) return out({ error: 'Add a title and at least one valid image (PNG/JPG/WEBP/GIF under 10 MB).' }, 400);
