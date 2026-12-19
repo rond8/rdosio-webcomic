@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Webcomic</title><meta name="description" content="Original webcomics by RD Osio."><link rel="stylesheet" href="style.css"></head><body>
-<header><div><a class="brand" href="#/" id="site">Webcomic</a><nav><a href="#/">Originals</a><a href="https://apps.rdosio.shop">RD Osio</a></nav></div></header><main id="app"></main>
+<title>RDOS COMICS</title><meta name="description" content="RDOS COMICS: original webcomics by RD Osio."><link rel="stylesheet" href="style.css"></head><body>
+<header><div><a class="brand" href="#/" id="site">RDOS COMICS</a><nav><a href="#/">Originals</a><a href="https://apps.rdosio.shop">RD Osio</a></nav></div></header><main id="app"></main>
 <script>
 var D={series:[]},app=document.getElementById('app');
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -26,5 +26,5 @@ function route(){var h=location.hash.replace(/^#\/?/,'').split('/').filter(Boole
 addEventListener('hashchange',route);
 addEventListener('keydown',function(e){var h=location.hash.replace(/^#\/?/,'').split('/'),n=parseInt(h[2],10);if(h[0]!='s'||!n)return;var s=S(h[1]);
   if(e.key=='ArrowLeft'&&n>1)location.hash='#/s/'+h[1]+'/'+(n-1);if(e.key=='ArrowRight'&&s&&n<s.episodes.length)location.hash='#/s/'+h[1]+'/'+(n+1)});
-fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];document.getElementById('site').textContent=D.title||'Webcomic';route()}).catch(function(){app.innerHTML='<p class="note">Could not load. Please refresh.</p>'});
+fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];document.getElementById('site').textContent=D.title||'RDOS COMICS';route()}).catch(function(){app.innerHTML='<p class="note">Could not load. Please refresh.</p>'});
 </script></body></html>
