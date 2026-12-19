@@ -1,4 +1,23 @@
 {
   "title": "RDOS COMICS",
-  "series": []
+  "series": [
+    {
+      "id": "until-its-purple",
+      "title": "Until its purple",
+      "genre": "romance",
+      "summary": "story based on crush counter app.",
+      "rating": "16+",
+      "status": "Under development",
+      "tags": [
+        "crushcounter",
+        "romance",
+        "teenager",
+        "love",
+        "apppromote",
+        "2026"
+      ],
+      "cover": "comics/until-its-purple/cover.jpg",
+      "episodes": []
+    }
+  ]
 }
