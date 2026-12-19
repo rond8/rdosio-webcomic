@@ -14,6 +14,18 @@ const okImg = (f) => f && f.name && ({ png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 
 const ext = (f) => f.name.split('.').pop().toLowerCase();
 const RATINGS = ['All ages', '13+', '16+', '18+'], STATUSES = ['Under development', 'Ongoing', 'Completed'];
 const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: STATUSES.includes(f.get('status')) ? f.get('status') : 'Ongoing', tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
+const dec = (c) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, '')), (x) => x.charCodeAt(0))));
+async function cmtSave(env, s, n, fn) {
+  const p = 'comments/' + s + '/' + n + '.json';
+  for (let a = 0; a < 3; a++) {
+    const r = await gh(env, p + '?ref=comments&t=' + Date.now()); let arr = [], sha;
+    if (r.ok) { const j = await r.json(); sha = j.sha; arr = dec(j.content); }
+    const pr = await gh(env, p, { method: 'PUT', body: JSON.stringify({ message: 'comment ' + s + '/' + n, content: toB64(enc.encode(JSON.stringify(fn(arr)))), branch: 'comments', ...(sha ? { sha } : {}) }) });
+    if (pr.ok) return true; await sleep(400);
+  }
+  return false;
+}
+const cmeta = (f, t) => ({ name: t('name', 60), role: t('role', 40), age: t('age', 40), bio: t('bio', 2000), traits: t('traits', 300).split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10) });
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
 export default {
@@ -29,11 +41,45 @@ export default {
         const p = btoa(JSON.stringify({ e: Date.now() + 7 * 864e5 })).replace(/\+/g, '-').replace(/\//g, '_');
         return out({ token: p + '.' + (await sign(env, p)) });
       }
+      if (path === '/comment' && req.method === 'POST') {
+        const b = await req.json();
+        if (b.website) return out({ ok: true });
+        const s = String(b.s || '').slice(0, 80), n = parseInt(b.n, 10), text = String(b.text || '').trim().slice(0, 500), name = String(b.name || '').trim().slice(0, 30) || 'Reader';
+        if (!text || !s || !n) return out({ error: 'Write a comment first.' }, 400);
+        const ip = req.headers.get('CF-Connecting-IP') || 'x', rl = (globalThis.__rl = globalThis.__rl || new Map()), now = Date.now();
+        if (now - (rl.get(ip) || 0) < 20000) return out({ error: 'Please wait a few seconds between comments.' }, 429);
+        rl.set(ip, now); if (rl.size > 500) rl.clear();
+        const site = await (await fetch('https://raw.githubusercontent.com/' + env.REPO + '/main/comics.json', { cf: { cacheTtl: 120 } })).json();
+        const sr = (site.series || []).find((x) => x.id === s);
+        if (!sr || !sr.episodes[n - 1]) return out({ error: 'Episode not found.' }, 400);
+        const c = { id: crypto.randomUUID().slice(0, 8), name, text, t: Date.now() };
+        return (await cmtSave(env, s, n, (a) => { a.push(c); return a.slice(-300); })) ? out({ ok: true, comment: c }) : out({ error: 'Could not post. Try again.' }, 502);
+      }
+      if (path === '/comments' && req.method === 'GET') {
+        if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
+        const u = new URL(req.url), r = await gh(env, 'comments/' + u.searchParams.get('s') + '/' + parseInt(u.searchParams.get('n'), 10) + '.json?ref=comments&t=' + Date.now());
+        return out({ comments: r.ok ? dec((await r.json()).content) : [] });
+      }
       if (path === '/data' && req.method === 'GET') { if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401); return out((await rd(env)).data); }
-      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
       const done = (ok) => (ok ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502));
+      if (path === '/comment-delete') {
+        const s = t('series', 80), n = parseInt(f.get('episode'), 10), id = t('id', 20);
+        return done(await cmtSave(env, s, n, (a) => a.filter((x) => x.id !== id)));
+      }
+      if (path === '/character' || path === '/character-update') {
+        const up = path === '/character-update', img = f.get('image'), name = t('name', 60), sid = t('series', 80), { data } = await rd(env);
+        if (!name) return out({ error: 'Add a character name.' }, 400);
+        if (img && img.name && !okImg(img)) return out({ error: 'Image must be PNG/JPG/WEBP/GIF under 10 MB.' }, 400);
+        const id = up ? t('id', 80) : slug(name) + '-' + Date.now().toString(36);
+        if (up ? !(data.characters || []).some((c) => c.id === id) : !data.series.some((s) => s.id === sid)) return out({ error: 'Not found.' }, 400);
+        let p = null;
+        if (img && img.name) { p = 'comics/characters/' + id + '-' + Date.now().toString(36) + '.' + ext(img); const e = await put(env, p, img, 'Character image: ' + name); if (e) return out({ error: e }, 502); }
+        return done(await save(env, (d) => { d.characters = d.characters || []; if (up) { const c = d.characters.find((x) => x.id === id); Object.assign(c, cmeta(f, t)); if (sid) c.series = sid; if (p) c.image = p; } else d.characters.push({ id, series: sid, ...cmeta(f, t), image: p || '' }); }, (up ? 'Update' : 'Add') + ' character ' + name));
+      }
+      if (path === '/character-delete') { const id = t('id', 80); return done(await save(env, (d) => { d.characters = (d.characters || []).filter((c) => c.id !== id); }, 'Remove character')); }
       if (path === '/section') {
         const title = t('title', 40), tag = t('tag', 24).replace(/^#/, '');
         if (!title || !tag) return out({ error: 'Add a section name and a tag.' }, 400);
