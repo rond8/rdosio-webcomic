@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Upload a page</title><link rel="stylesheet" href="style.css"></head><body>
+<header><a href="./">← Webcomic</a></header>
+<main><h1>Upload comic pages</h1><p class="meta">Pages are saved straight to your GitHub repo and appear on the site within a minute or two.</p>
+<label>GitHub token (fine-grained, this repo only, Contents: read &amp; write). Stays in this browser only.</label><input id="tok" type="password" autocomplete="off">
+<label>Repository</label><input id="repo" value="rond8/rdosio-webcomic">
+<label>Images (PNG, JPG, WEBP, GIF; several allowed, uploaded in the order chosen)</label><input id="files" type="file" accept="image/*" multiple>
+<label>Title (blank = “Page N”; with several images it is used as a prefix)</label><input id="title">
+<label>Date</label><input id="date" type="date">
+<label>Author note (optional)</label><textarea id="note" rows="3"></textarea>
+<button class="pri" id="go">Upload</button><p id="log"></p></main>
+<script>
+var $=function(i){return document.getElementById(i)},log=function(s){$('log').textContent+=s+'\n'};
+$('tok').value=localStorage.getItem('wc_tok')||'';$('repo').value=localStorage.getItem('wc_repo')||$('repo').value;
+$('date').value=new Date().toISOString().slice(0,10);
+function b64(buf){var s='',b=new Uint8Array(buf);for(var i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)}
+function utf(s){return btoa(unescape(encodeURIComponent(s)))}
+async function api(path,opt){var r=await fetch('https://api.github.com/repos/'+$('repo').value.trim()+'/contents/'+path,Object.assign({headers:{Authorization:'Bearer '+$('tok').value.trim(),Accept:'application/vnd.github+json'}},opt));
+  var j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j}
+$('go').onclick=async function(){
+  var fs=[].slice.call($('files').files);$('log').textContent='';
+  if(!$('tok').value||!fs.length){log('Add your token and choose at least one image.');return}
+  localStorage.setItem('wc_tok',$('tok').value.trim());localStorage.setItem('wc_repo',$('repo').value.trim());$('go').disabled=true;
+  try{
+    var cj=await api('comics.json?t='+Date.now()),data=JSON.parse(decodeURIComponent(escape(atob(cj.content.replace(/\s/g,''))))),added=0;
+    for(var i=0;i<fs.length;i++){var f=fs[i],n=data.comics.length+1,ext=(f.name.split('.').pop()||'png').toLowerCase().replace(/[^a-z0-9]/g,'');
+      var path='comics/'+String(n).padStart(3,'0')+'-'+Date.now()+'.'+ext;log('Uploading '+f.name+'…');
+      await api(path,{method:'PUT',body:JSON.stringify({message:'Add comic page '+n,content:b64(await f.arrayBuffer())})});
+      var t=$('title').value.trim();data.comics.push({title:fs.length>1&&t?t+' '+(i+1):(t||'Page '+n),date:$('date').value,file:path,note:i==fs.length-1?$('note').value.trim():''});added++}
+    await api('comics.json',{method:'PUT',body:JSON.stringify({message:'Update comics list',content:utf(JSON.stringify(data,null,2)),sha:cj.sha})});
+    log('Done! '+added+' page(s) added. Live in a minute or two.');$('files').value='';
+  }catch(e){log('Error: '+e.message+'\n(If this says Bad credentials or Not Found, check the token and repo name.)')}
+  $('go').disabled=false};
+</script></body></html>

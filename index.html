@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webcomic</title><meta name="description" content="Read the webcomic by RD Osio."><link rel="stylesheet" href="style.css"></head><body>
+<header><a href="./" id="site">Webcomic</a><nav><a href="#archive">Archive</a><a href="https://apps.rdosio.shop">RD Osio</a></nav></header>
+<main><div id="view"></div><h2 id="archive" style="margin-top:36px">Archive</h2><div class="grid" id="grid"></div></main>
+<script>
+var V=document.getElementById('view'),G=document.getElementById('grid'),list=[];
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function cur(){var n=parseInt(location.hash.slice(1),10);return n>=1&&n<=list.length?n:list.length}
+function go(n){location.hash=n===list.length?'':n}
+function render(){
+  if(!list.length){V.innerHTML='<p class="note">No pages yet. The first one is coming soon!</p>';G.innerHTML='';return}
+  var n=cur(),c=list[n-1];
+  V.innerHTML='<h1>'+esc(c.title)+'</h1><p class="meta">Page '+n+' of '+list.length+(c.date?' · '+esc(c.date):'')+'</p>'+
+  '<div class="page"><img src="'+esc(c.file)+'" alt="'+esc(c.title)+'"></div>'+(c.note?'<div class="note">'+esc(c.note)+'</div>':'')+
+  '<div class="nav"><button id="f"'+(n==1?' disabled':'')+'>« First</button><button id="p"'+(n==1?' disabled':'')+'>‹ Prev</button><button id="x" class="pri"'+(n==list.length?' disabled':'')+'>Next ›</button><button id="l"'+(n==list.length?' disabled':'')+'>Latest »</button></div>';
+  document.getElementById('f').onclick=function(){go(1)};document.getElementById('p').onclick=function(){go(n-1)};
+  document.getElementById('x').onclick=function(){go(n+1)};document.getElementById('l').onclick=function(){go(list.length)};
+  document.title=c.title+' | '+document.getElementById('site').textContent;
+  G.innerHTML=list.map(function(p,i){return'<a href="#'+(i+1)+'"'+(i+1==n?' aria-current="page"':'')+'><img src="'+esc(p.file)+'" alt="" loading="lazy">'+(i+1)+'. '+esc(p.title)+'</a>'}).join('');
+}
+addEventListener('hashchange',function(){render();scrollTo(0,0)});
+addEventListener('keydown',function(e){if(/INPUT|TEXTAREA/.test(e.target.tagName))return;var n=cur();if(e.key==='ArrowLeft'&&n>1)go(n-1);if(e.key==='ArrowRight'&&n<list.length)go(n+1)});
+fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  if(d.title){document.getElementById('site').textContent=d.title}list=d.comics||[];render();
+}).catch(function(){V.innerHTML='<p class="note">Could not load the comic. Please refresh.</p>'});
+</script></body></html>
