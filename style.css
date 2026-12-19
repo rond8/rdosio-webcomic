@@ -40,3 +40,5 @@ select.jump{width:auto;margin:0;padding:7px 12px;border-radius:999px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111c;color:#fff;padding:10px 18px;border-radius:999px;z-index:60}[hidden]{display:none!important}
 footer{text-align:center;color:var(--mut);font-size:.85rem;padding:26px 20px;border-top:1px solid var(--line)}footer a{color:var(--acc)}
 .sk{height:220px;border-radius:14px;background:linear-gradient(90deg,var(--card),var(--line),var(--card));background-size:200% 100%;animation:sh 1.2s infinite}@keyframes sh{to{background-position:-200% 0}}
+
+img{max-width:100%}html,body{overflow-x:hidden}
