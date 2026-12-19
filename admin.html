@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612191310">
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612191316">
 <style>
 [hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
 .login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
@@ -53,6 +53,7 @@
   <label>Age / quick facts</label><input id="ca" maxlength="40" placeholder="17 · Height 170 cm"><label>Traits (comma separated)</label><input id="ct" maxlength="300" placeholder="brave, hot-headed, loyal">
   <label>Profile / bio <span class="cnt" id="cc">0/2000</span></label><textarea id="cb" rows="6" maxlength="2000"></textarea>
   <label>Portrait (portrait orientation works best)</label><div class="drop" id="cid"><div id="cip"><span>Drop or click to choose</span></div><input type="file" id="ci" accept="image/*" hidden></div>
+  <label>…or paste a Dropbox share link (in Dropbox: Share → Create link → Copy)</label><input id="ciu" maxlength="600" placeholder="https://www.dropbox.com/scl/fi/…">
   <button class="pri" id="cm1">Add character</button> <button id="cx2" hidden>Cancel edit</button></div>
  <div class="box"><h2>Characters</h2><div id="cl2"></div></div>
 </section>
@@ -119,18 +120,20 @@ $('sadd').onclick=async()=>{const f=new FormData();f.append('title',$('sn').valu
 $('xl').onclick=async e=>{const id=e.target.dataset.id;if(!id||!confirm('Remove this section? Series are not deleted.'))return;const f=new FormData();f.append('id',id);try{await send('/section-delete',f,e.target);toast('Section removed.');load()}catch(x){toast(x.message,'err')}};
 
 let cImg=null,editC=null;
-drop($('cid'),$('ci'),fs=>{const f=pick(fs)[0];if(f){cImg=f;$('cip').innerHTML=`<img src="${URL.createObjectURL(f)}" alt="" style="max-height:140px;border-radius:8px">`}});
+const dbx=u=>{try{const x=new URL(u);if(!/(^|\.)dropbox\.com$|(^|\.)dropboxusercontent\.com$/.test(x.hostname))return null;x.protocol='https:';x.searchParams.delete('dl');x.searchParams.set('raw','1');return x.toString()}catch(e){return null}};
+drop($('cid'),$('ci'),fs=>{const f=pick(fs)[0];if(f){cImg=f;$('ciu').value='';$('cip').innerHTML=`<img src="${URL.createObjectURL(f)}" alt="" style="max-height:140px;border-radius:8px">`}});
+$('ciu').oninput=()=>{const u=$('ciu').value.trim(),d=dbx(u);if(!u){$('cip').innerHTML='<span>Drop or click to choose</span>';return}cImg=null;$('cip').innerHTML=d?`<img src="${esc(d)}" alt="" referrerpolicy="no-referrer" style="max-height:140px;border-radius:8px">`:'<span style="color:#d92d3a">That is not a Dropbox link.</span>'};
 $('cb').oninput=()=>$('cc').textContent=$('cb').value.length+'/2000';
-function resetC(){editC=null;cImg=null;['cn','cr','ca','ct','cb'].forEach(i=>$(i).value='');$('cb').oninput();$('cip').innerHTML='<span>Drop or click to choose</span>';$('ch').textContent='New character';$('cm1').textContent='Add character';$('cx2').hidden=true}
+function resetC(){editC=null;cImg=null;['cn','cr','ca','ct','cb','ciu'].forEach(i=>$(i).value='');$('cb').oninput();$('cip').innerHTML='<span>Drop or click to choose</span>';$('ch').textContent='New character';$('cm1').textContent='Add character';$('cx2').hidden=true}
 $('cx2').onclick=resetC;
 function renderX(){const so=D.series.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join(''),keep=[$('cs').value,$('ms').value];$('cs').innerHTML=so;$('ms').innerHTML=so;if(keep[0])$('cs').value=keep[0];if(keep[1])$('ms').value=keep[1];mep();
  $('cl2').innerHTML=(D.characters||[]).map(c=>{const s=D.series.find(x=>x.id===c.series);return`<div class="row"><img src="${esc(c.image)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(c.name)}</b><span class="sub">${esc(c.role||'')} · ${esc(s?s.title:'?')}</span></div><button class="sm" data-a="e" data-id="${esc(c.id)}">Edit</button><button class="sm danger" data-a="d" data-id="${esc(c.id)}">Delete</button></div>`}).join('')||'<p class="sub">No characters yet.</p>'}
 const _render=render;render=function(){_render();renderX()};
 $('cl2').onclick=async e=>{const id=e.target.dataset.id,a=e.target.dataset.a;if(!id)return;const c=(D.characters||[]).find(x=>x.id===id);
- if(a==='e'){resetC();editC=id;$('cs').value=c.series;$('cn').value=c.name;$('cr').value=c.role||'';$('ca').value=c.age||'';$('ct').value=(c.traits||[]).join(', ');$('cb').value=c.bio||'';$('cb').oninput();$('cip').innerHTML=c.image?`<img src="${esc(c.image)}" alt="" style="max-height:140px;border-radius:8px">`:'';$('ch').textContent='Edit: '+c.name;$('cm1').textContent='Save changes';$('cx2').hidden=false;$('cn').scrollIntoView({behavior:'smooth',block:'center'})}
+ if(a==='e'){resetC();editC=id;$('cs').value=c.series;$('cn').value=c.name;$('cr').value=c.role||'';$('ca').value=c.age||'';$('ct').value=(c.traits||[]).join(', ');$('cb').value=c.bio||'';$('cb').oninput();$('ciu').value=/^https?:/.test(c.image||'')?c.image:'';$('cip').innerHTML=c.image?`<img src="${esc(c.image)}" alt="" referrerpolicy="no-referrer" style="max-height:140px;border-radius:8px">`:'';$('ch').textContent='Edit: '+c.name;$('cm1').textContent='Save changes';$('cx2').hidden=false;$('cn').scrollIntoView({behavior:'smooth',block:'center'})}
  if(a==='d'&&confirm('Delete “'+c.name+'” from the character guide?')){const f=new FormData();f.append('id',id);try{await send('/character-delete',f,e.target);toast('Character deleted.');if(editC===id)resetC();load()}catch(x){toast(x.message,'err')}}};
 $('cm1').onclick=async()=>{const n=$('cn').value.trim();if(!n)return toast('Add a character name.','err');if(!editC&&!$('cs').value)return toast('Create a series first.','err');
- const f=new FormData();if(editC)f.append('id',editC);f.append('series',$('cs').value);f.append('name',n);f.append('role',$('cr').value);f.append('age',$('ca').value);f.append('traits',$('ct').value);f.append('bio',$('cb').value);if(cImg)f.append('image',cImg);
+ const f=new FormData();if(editC)f.append('id',editC);f.append('series',$('cs').value);f.append('name',n);f.append('role',$('cr').value);f.append('age',$('ca').value);f.append('traits',$('ct').value);f.append('bio',$('cb').value);if(cImg)f.append('image',cImg);else if($('ciu').value.trim()){if(!dbx($('ciu').value.trim()))return toast('Use a Dropbox share link.','err');f.append('image_url',$('ciu').value.trim())}
  try{await send(editC?'/character-update':'/character',f,$('cm1'));toast(editC?'Character updated.':'Character added.');resetC();load()}catch(x){toast(x.message,'err')}};
 function mep(){const s=D.series.find(x=>x.id===$('ms').value);$('me').innerHTML=s?s.episodes.map(p=>`<option value="${p.n}">#${p.n} ${esc(p.title)}</option>`).join(''):''}
 $('ms').onchange=mep;

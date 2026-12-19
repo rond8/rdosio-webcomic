@@ -32,6 +32,7 @@ async function cmtSave(env, s, n, fn) {
   return false;
 }
 const cmeta = (f, t) => ({ name: t('name', 60), role: t('role', 40), age: t('age', 40), bio: t('bio', 2000), traits: t('traits', 300).split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10) });
+const dbx = (u) => { try { const x = new URL(u); if (!/(^|\.)dropbox\.com$|(^|\.)dropboxusercontent\.com$/.test(x.hostname)) return null; x.protocol = 'https:'; x.searchParams.delete('dl'); x.searchParams.set('raw', '1'); return x.toString(); } catch (e) { return null; } };
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
 export default {
@@ -96,6 +97,9 @@ export default {
         const id = up ? t('id', 80) : slug(name) + '-' + Date.now().toString(36);
         if (up ? !(data.characters || []).some((c) => c.id === id) : !data.series.some((s) => s.id === sid)) return out({ error: 'Not found.' }, 400);
         let p = null;
+        const iu = t('image_url', 600), du = iu ? dbx(iu) : null;
+        if (iu && !du) return out({ error: 'Use a Dropbox share link (dropbox.com).' }, 400);
+        if (!(img && img.name) && du) p = du;
         if (img && img.name) { p = 'comics/characters/' + id + '-' + Date.now().toString(36) + '.' + ext(img); const e = await put(env, p, img, 'Character image: ' + name); if (e) return out({ error: e }, 502); }
         return done(await save(env, (d) => { d.characters = d.characters || []; if (up) { const c = d.characters.find((x) => x.id === id); Object.assign(c, cmeta(f, t)); if (sid) c.series = sid; if (p) c.image = p; } else d.characters.push({ id, series: sid, ...cmeta(f, t), image: p || '' }); }, (up ? 'Update' : 'Add') + ' character ' + name));
       }
