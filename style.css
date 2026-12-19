@@ -42,3 +42,8 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:26px 20px;bor
 .sk{height:220px;border-radius:14px;background:linear-gradient(90deg,var(--card),var(--line),var(--card));background-size:200% 100%;animation:sh 1.2s infinite}@keyframes sh{to{background-position:-200% 0}}
 
 img{max-width:100%}html,body{overflow-x:hidden}
+
+.banner{border-radius:14px;margin-bottom:18px;max-height:220px}
+.bin{padding:14px 18px;gap:16px;flex-wrap:nowrap}.bc{width:96px}.bin>div{min-width:0}.bin h1{font-size:1.35rem;line-height:1.2;margin:0 0 4px}
+.bin .clamp{-webkit-line-clamp:2;margin:6px 0 10px;font-size:.9rem}.bin .btn{padding:7px 18px;font-size:.9rem}.bin .genre{font-size:.75rem}
+@media(max-width:500px){.bc{width:72px}.banner{max-height:none}}
