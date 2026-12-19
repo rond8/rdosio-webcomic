@@ -1,39 +1,110 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css"></head><body>
-<header><div><a class="brand" href="./">← RDOS COMICS</a><nav><a href="#" id="out" hidden>Log out</a></nav></div></header>
-<main><p id="warn" class="note" hidden>The upload backend isn't connected yet.</p>
-<section id="login" class="box"><h2>Owner login</h2><label>Password</label><input id="pw" type="password" autocomplete="current-password"><button class="pri" id="in">Log in</button><p id="lm"></p></section>
-<div id="up" hidden>
-<section class="box"><h2>Series</h2><label>Create new or edit existing</label><select id="sm"></select><label>Title</label><input id="st"><label>Genre</label><input id="sg" placeholder="Fantasy, Romance, Comedy…">
-<label>Tags (separate with commas)</label><input id="sx" placeholder="action, school, magic">
-<label>Rated</label><select id="sr"><option>All ages</option><option>13+</option><option>16+</option><option>18+</option></select>
-<label>Status</label><select id="sa"><option>Under development</option><option selected>Ongoing</option><option>Completed</option></select>
-<label>Summary</label><textarea id="ss" rows="3"></textarea><label>Cover image (portrait works best; required for a new series, optional when editing)</label><input id="sc" type="file" accept="image/*"><button class="pri" id="mk">Save series</button> <button id="rm" type="button" style="color:#d92d3a">Delete series</button></section>
-<section class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et"><label>Date</label><input id="ed" type="date">
-<label>Thumbnail (optional, first page is used if empty)</label><input id="eh" type="file" accept="image/*">
-<label>Pages in reading order (top to bottom; PNG, JPG, WEBP, GIF under 10 MB each)</label><input id="ei" type="file" accept="image/*" multiple>
-<label>Author note (optional)</label><textarea id="en" rows="2"></textarea><button class="pri" id="go">Publish episode</button></section><section class="box"><h2>Delete an episode</h2><p class="sub">Pick the series in “New episode” above, then the episode here.</p><select id="de"></select><button id="rmep" style="color:#d92d3a">Delete episode</button></section>
-<section class="box"><h2>Home sections (browse by tag)</h2><p class="sub">“Originals” always shows every series. Add more sections that gather series by tag.</p><div id="sl"></div><label>Section name</label><input id="sn" placeholder="Romance Picks"><label>Tag</label><input id="sgt" placeholder="romance"><button class="pri" id="sadd">Add section</button></section>
-<p id="log"></p></div></main>
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css">
+<style>
+[hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
+.login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.stats div{background:var(--card);border-radius:14px;padding:14px;text-align:center;color:var(--mut);font-size:.85rem}.stats b{display:block;font-size:1.7rem;color:var(--acc)}
+.tabs{display:flex;gap:6px;margin-bottom:18px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-radius:10px 10px 0 0;background:none;color:var(--mut);padding:10px 18px;font-weight:700}
+.tabs .on{color:var(--acc);box-shadow:inset 0 -3px 0 var(--acc)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}@media(max-width:760px){.cols{grid-template-columns:1fr}}
+.row{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}.row img{width:54px;height:72px;object-fit:cover;border-radius:6px;background:var(--bg)}
+.row.ep img{width:60px;height:60px}.grow{flex:1;min-width:0}.grow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm{padding:6px 12px;font-size:.85rem}.danger{color:#d92d3a;border-color:#d92d3a55}.seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.seg button{padding:6px 12px;font-size:.85rem}.seg .on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tagbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:4px 0 12px}.tagbox input{border:0;background:none;margin:0;flex:1;min-width:120px;padding:4px}
+.chip{background:var(--acc);color:#fff;border-radius:999px;padding:2px 4px 2px 10px;font-size:.85rem}.chip button{border:0;background:none;color:#fff;padding:0 6px;cursor:pointer}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--mut);cursor:pointer;margin:4px 0 12px}.drop.over,.drop:hover{border-color:var(--acc);color:var(--acc)}.drop img{max-height:200px;border-radius:8px}
+#pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:12px}#pg figure{margin:0;text-align:center;font-size:.75rem;color:var(--mut)}#pg img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px}#pg div{display:flex;gap:2px;justify-content:center}#pg button{padding:2px 7px;font-size:.75rem;border-radius:6px}
+.cnt{float:right;font-size:.75rem;color:var(--mut)}#prog{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:10px 20px;z-index:20;border-top:1px solid var(--line)}#bar{height:6px;background:var(--acc);border-radius:3px;width:0;transition:width .2s;margin-bottom:4px}
+#toasts{position:fixed;top:70px;right:16px;z-index:30;display:flex;flex-direction:column;gap:8px}.toast{background:#1c7c3c;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px #0004;max-width:320px}.toast.err{background:#c62a37}.toast.info{background:var(--acc)}
+</style></head><body>
+<header><div><a class="brand" href="./">RDOS COMICS<small>Admin</small></a><nav><a href="./" target="_blank" rel="noopener">View site</a><a href="#" id="out" hidden>Log out</a></nav></div></header>
+<main>
+<p id="warn" class="note" hidden>The upload backend isn't connected yet (set WC_API in config.js).</p>
+<section id="login" class="box login"><h2>Owner login</h2><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus><button class="pri" id="in" style="width:100%">Log in</button><p id="lm"></p></section>
+<div id="dash" hidden>
+<div class="stats"><div><b id="n1">0</b>Series</div><div><b id="n2">0</b>Episodes</div><div><b id="n3">0</b>Sections</div></div>
+<div class="tabs"><button data-t="series" class="on">Series</button><button data-t="eps">Episodes</button><button data-t="secs">Sections</button></div>
+
+<section id="t-series" class="cols">
+ <div class="box"><h2 id="sh">New series</h2>
+  <label>Title</label><input id="st" maxlength="80"><label>Genre</label><input id="sg" maxlength="40" placeholder="Fantasy, Romance, Comedy…">
+  <label>Tags</label><div class="tagbox" id="tb"><span id="chips"></span><input id="ti" list="tl" placeholder="Type a tag, press Enter"></div><datalist id="tl"></datalist>
+  <label>Rated</label><div class="seg" id="rg"></div><label>Status</label><div class="seg" id="sa"></div>
+  <label>Summary <span class="cnt" id="sc2">0/600</span></label><textarea id="ss" rows="3" maxlength="600"></textarea>
+  <label>Cover (portrait works best)</label><div class="drop" id="cd"><div id="cp"></div><input type="file" id="sc" accept="image/*" hidden></div>
+  <button class="pri" id="mk">Create series</button> <button id="cx" hidden>Cancel edit</button></div>
+ <div class="box"><h2>Your series</h2><div id="sl"></div></div>
+</section>
+
+<section id="t-eps" class="cols" hidden>
+ <div class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et" maxlength="120"><label>Date</label><input id="ed" type="date">
+  <label>Thumbnail (optional, first page is used otherwise)</label><div class="drop" id="td"><div id="tp"><span>Drop or click to choose</span></div><input type="file" id="eh" accept="image/*" hidden></div>
+  <label>Pages, top to bottom <span class="cnt" id="pc"></span></label><div class="drop" id="pd"><span>Drop pages here or click to choose (PNG, JPG, WEBP, GIF · max 10 MB each)</span><input type="file" id="ei" accept="image/*" multiple hidden></div><div id="pg"></div>
+  <label>Author note (optional)</label><textarea id="en" rows="2" maxlength="1000"></textarea><button class="pri" id="go">Publish episode</button></div>
+ <div class="box"><h2>Episodes in this series</h2><div id="el"></div></div>
+</section>
+
+<section id="t-secs" class="cols" hidden>
+ <div class="box"><h2>Add a home section</h2><p class="sub">“Originals” always lists every series. Sections gather series by tag.</p><label>Section name</label><input id="sn" maxlength="40" placeholder="Romance Picks"><label>Tag</label><input id="sgt" list="tl" maxlength="24" placeholder="romance"><button class="pri" id="sadd">Add section</button></div>
+ <div class="box"><h2>Current sections</h2><div id="xl"></div></div>
+</section>
+</div></main>
+<div id="prog" hidden><div id="bar"></div><span id="pt" class="sub"></span></div><div id="toasts" aria-live="polite"></div>
 <script src="config.js"></script>
 <script>
-var $=function(i){return document.getElementById(i)},A=window.WC_API||'';
-function show(){var t=sessionStorage.getItem('wc_t');$('login').hidden=!!t;$('up').hidden=!t;$('out').hidden=!t;if(t)load()}
-var D={series:[]};
-function fill(){var s=D.series.filter(function(x){return x.id==$('sm').value})[0]||{};$('st').value=s.title||'';$('sg').value=s.genre||'';$('sx').value=(s.tags||[]).join(', ');$('sr').value=s.rating||'All ages';$('sa').value=s.status||'Ongoing';$('ss').value=s.summary||''}
-function load(){fetch('comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){D=d;D.series=D.series||[];var o=D.series.map(function(s){return'<option value="'+s.id+'">'+s.title.replace(/[<&]/g,'')+'</option>'}).join('');$('es').innerHTML=o;$('sm').innerHTML='<option value="">+ New series</option>'+o;fill();fillEp();secs()})}
-$('sm').onchange=fill;$('es').onchange=fillEp;
-function fillEp(){var s=D.series.filter(function(x){return x.id==$('es').value})[0];$('de').innerHTML=s?s.episodes.map(function(p){return'<option value="'+p.n+'">#'+p.n+' '+p.title.replace(/[<&]/g,'')+'</option>'}).join(''):''}
-function secs(){$('sl').innerHTML=(D.sections||[]).map(function(x){return'<p>'+x.title.replace(/[<&]/g,'')+' <span class="sub">#'+x.tag.replace(/[<&]/g,'')+'</span> <button data-id="'+x.id+'">Remove</button></p>'}).join('')||'<p class="sub">No extra sections yet.</p>'}
-$('sl').onclick=function(e){var id=e.target.dataset&&e.target.dataset.id;if(!id||!confirm('Remove this section? (Series are not deleted.)'))return;var f=new FormData();f.append('id',id);send('/section-delete',f,e.target)};
-$('sadd').onclick=function(){var f=new FormData();f.append('title',$('sn').value);f.append('tag',$('sgt').value);send('/section',f,$('sadd'))};
-$('rm').onclick=function(){var id=$('sm').value;if(!id){$('log').textContent='Choose an existing series to delete.';return}if(!confirm('Delete this series and all its episodes from the site? This cannot be undone here.'))return;var f=new FormData();f.append('series',id);send('/delete',f,$('rm'))};
-$('rmep').onclick=function(){var s=$('es').value,n=$('de').value;if(!s||!n){$('log').textContent='Choose a series and episode.';return}if(!confirm('Delete episode #'+n+'? Later episodes will be renumbered.'))return;var f=new FormData();f.append('series',s);f.append('episode',n);send('/delete',f,$('rmep'))};
-if(!A)$('warn').hidden=false;$('ed').value=new Date().toISOString().slice(0,10);show();
-$('out').onclick=function(e){e.preventDefault();sessionStorage.clear();show()};
-$('in').onclick=async function(){$('lm').textContent='';try{var r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message}};
-async function send(path,f,btn){$('log').textContent='Uploading…';btn.disabled=true;try{var r=await fetch(A+path,{method:'POST',headers:{Authorization:'Bearer '+sessionStorage.getItem('wc_t')},body:f}),j=await r.json();
-  if(r.status==401){sessionStorage.clear();show()}if(!r.ok)throw new Error(j.error);$('log').textContent='Done! Live in a minute or two.';load()}catch(e){$('log').textContent='Error: '+e.message}btn.disabled=false}
-$('mk').onclick=function(){var f=new FormData();f.append('series',$('sm').value);f.append('title',$('st').value);f.append('genre',$('sg').value);f.append('tags',$('sx').value);f.append('rating',$('sr').value);f.append('status',$('sa').value);f.append('summary',$('ss').value);if($('sc').files[0])f.append('cover',$('sc').files[0]);send($('sm').value?'/update':'/series',f,$('mk'))};
-$('go').onclick=function(){var f=new FormData();f.append('series',$('es').value);f.append('title',$('et').value);f.append('date',$('ed').value);f.append('note',$('en').value);if($('eh').files[0])f.append('thumb',$('eh').files[0]);[].forEach.call($('ei').files,function(x){f.append('images',x)});send('/episode',f,$('go'))};
+const $=id=>document.getElementById(id),A=window.WC_API||'',RT=['All ages','13+','16+','18+'],SA=['Under development','Ongoing','Completed'];
+let D={series:[],sections:[]},editId=null,tags=[],pages=[],cover=null,thumb=null,rating='All ages',status='Ongoing';
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const tok=()=>sessionStorage.getItem('wc_t'),okf=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)&&f.size<=10e6;
+function toast(m,t){const d=document.createElement('div');d.className='toast '+(t||'');d.textContent=m;$('toasts').appendChild(d);setTimeout(()=>d.remove(),4500)}
+function prog(p){$('prog').hidden=p===null;$('bar').style.width=(p||0)+'%';$('pt').textContent=p===100?'Saving to GitHub…':'Uploading '+p+'%'}
+function logout(expired){sessionStorage.removeItem('wc_t');show();if(expired)toast('Session ended. Please log in again.','err')}
+function show(){const t=tok();$('login').hidden=!!t;$('dash').hidden=!t;$('out').hidden=!t;if(t){go2(sessionStorage.wc_tab||'series');load()}}
+function go2(n){sessionStorage.wc_tab=n;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));['series','eps','secs'].forEach(x=>$('t-'+x).hidden=x!==n)}
+document.querySelector('.tabs').onclick=e=>e.target.dataset.t&&go2(e.target.dataset.t);
+function send(path,fd,btn){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',A+path);x.setRequestHeader('Authorization','Bearer '+tok());if(btn)btn.disabled=true;
+ x.upload.onprogress=e=>{if(e.lengthComputable)prog(Math.round(e.loaded/e.total*100))};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}prog(null);if(btn)btn.disabled=false;if(x.status===401)logout(true);x.status<300?res(j):rej(new Error(j.error||'Request failed ('+x.status+')'))};
+ x.onerror=()=>{prog(null);if(btn)btn.disabled=false;rej(new Error('Network error. Is the backend deployed?'))};x.send(fd)})}
+async function load(){try{const r=await fetch(A+'/data',{headers:{Authorization:'Bearer '+tok()}});if(r.status===401)return logout(true);D=await r.json();D.series=D.series||[];D.sections=D.sections||[];render()}catch(e){toast('Could not load your comics.','err')}}
+function badges(s){return`<div class="bds"><em class="bd">${esc(s.status||'Ongoing')}</em><em class="bd${s.rating==='18+'?' r18':''}">${esc(s.rating||'All ages')}</em></div>`}
+function render(){const eps=D.series.reduce((a,s)=>a+s.episodes.length,0);$('n1').textContent=D.series.length;$('n2').textContent=eps;$('n3').textContent=D.sections.length;
+ $('sl').innerHTML=D.series.map(s=>`<div class="row"><img src="${esc(s.cover)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(s.title)}</b>${badges(s)}<span class="sub">${s.episodes.length} episode(s)</span></div><button class="sm" data-a="edit" data-id="${esc(s.id)}">Edit</button><button class="sm danger" data-a="del" data-id="${esc(s.id)}">Delete</button></div>`).join('')||'<p class="sub">No series yet. Create your first one.</p>';
+ const cur=$('es').value;$('es').innerHTML=D.series.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');if(D.series.some(s=>s.id===cur))$('es').value=cur;epl();
+ const all=[...new Set(D.series.flatMap(s=>s.tags||[]))].sort();$('tl').innerHTML=all.map(t=>`<option value="${esc(t)}">`).join('');
+ $('xl').innerHTML=D.sections.map(x=>`<div class="row"><div class="grow"><b>${esc(x.title)}</b><span class="sub">#${esc(x.tag)}</span></div><button class="sm danger" data-id="${esc(x.id)}">Remove</button></div>`).join('')||'<p class="sub">No extra sections yet.</p>'}
+function epl(){const s=D.series.find(x=>x.id===$('es').value);$('el').innerHTML=s&&s.episodes.length?s.episodes.slice().reverse().map(p=>`<div class="row ep"><img src="${esc(p.thumb)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>#${p.n} ${esc(p.title)}</b><span class="sub">${esc(p.date||'')} · ${p.images.length} page(s)</span></div><button class="sm danger" data-n="${p.n}">Delete</button></div>`).join(''):'<p class="sub">No episodes yet.</p>'}
+$('es').onchange=epl;
+function seg(el,opts,get,set){el.innerHTML=opts.map(o=>`<button type="button" data-v="${o}" class="${get()===o?'on':''}">${o}</button>`).join('');el.onclick=e=>{const v=e.target.dataset.v;if(v){set(v);seg(el,opts,get,set)}}}
+const segs=()=>{seg($('rg'),RT,()=>rating,v=>rating=v);seg($('sa'),SA,()=>status,v=>status=v)};
+function chips(){$('chips').innerHTML=tags.map((t,i)=>`<span class="chip">#${esc(t)}<button type="button" data-i="${i}" aria-label="Remove tag">×</button></span>`).join('')}
+function addTag(v){v=v.trim().replace(/^#/,'').slice(0,24);if(v&&!tags.includes(v)&&tags.length<8){tags.push(v);chips()}$('ti').value=''}
+$('ti').onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();addTag($('ti').value)}else if(e.key==='Backspace'&&!$('ti').value){tags.pop();chips()}};$('ti').onblur=()=>addTag($('ti').value);
+$('chips').onclick=e=>{const i=e.target.dataset.i;if(i!=null){tags.splice(+i,1);chips()}};
+$('ss').oninput=()=>$('sc2').textContent=$('ss').value.length+'/600';
+function drop(el,inp,cb){el.onclick=()=>inp.click();inp.onchange=()=>{cb([...inp.files]);inp.value=''};['dragover','dragenter'].forEach(v=>el.addEventListener(v,e=>{e.preventDefault();el.classList.add('over')}));['dragleave','drop'].forEach(v=>el.addEventListener(v,e=>{e.preventDefault();el.classList.remove('over')}));el.addEventListener('drop',e=>cb([...e.dataTransfer.files]))}
+const pick=fs=>{const g=fs.filter(okf);if(g.length<fs.length)toast('Skipped files that are not PNG/JPG/WEBP/GIF or are over 10 MB.','err');return g};
+drop($('cd'),$('sc'),fs=>{const f=pick(fs)[0];if(f){cover=f;$('cp').innerHTML=`<img src="${URL.createObjectURL(f)}" alt="">`}});
+drop($('td'),$('eh'),fs=>{const f=pick(fs)[0];if(f){thumb=f;$('tp').innerHTML=`<img src="${URL.createObjectURL(f)}" alt="" style="max-height:120px;border-radius:8px">`}});
+drop($('pd'),$('ei'),fs=>{pick(fs).forEach(f=>{f._u=URL.createObjectURL(f);pages.push(f)});pgr()});
+function pgr(){$('pg').innerHTML=pages.map((f,i)=>`<figure><img src="${f._u}" alt=""><div>${i+1}</div><div><button type="button" data-m="-1" data-i="${i}" ${i?'':'disabled'}>◀</button><button type="button" data-m="1" data-i="${i}" ${i<pages.length-1?'':'disabled'}>▶</button><button type="button" data-m="x" data-i="${i}">✕</button></div></figure>`).join('');
+ $('pc').textContent=pages.length?pages.length+' page(s) · '+(pages.reduce((a,f)=>a+f.size,0)/1e6).toFixed(1)+' MB':''}
+$('pg').onclick=e=>{const m=e.target.dataset.m,i=+e.target.dataset.i;if(!m)return;if(m==='x')pages.splice(i,1);else{const j=i+ +m;[pages[i],pages[j]]=[pages[j],pages[i]]}pgr()};
+function resetSeries(){editId=null;tags=[];cover=null;rating='All ages';status='Ongoing';['st','sg','ss'].forEach(i=>$(i).value='');$('ss').oninput();$('cp').innerHTML='';chips();segs();$('sh').textContent='New series';$('mk').textContent='Create series';$('cx').hidden=true}
+$('cx').onclick=resetSeries;
+$('sl').onclick=async e=>{const id=e.target.dataset.id,a=e.target.dataset.a;if(!id)return;const s=D.series.find(x=>x.id===id);
+ if(a==='edit'){resetSeries();editId=id;$('st').value=s.title;$('sg').value=s.genre||'';$('ss').value=s.summary||'';$('ss').oninput();tags=[...(s.tags||[])];rating=s.rating||'All ages';status=s.status||'Ongoing';chips();segs();$('cp').innerHTML=`<img src="${esc(s.cover)}" alt="">`;$('sh').textContent='Edit: '+s.title;$('mk').textContent='Save changes';$('cx').hidden=false;$('st').scrollIntoView({behavior:'smooth',block:'center'})}
+ if(a==='del'&&confirm('Delete “'+s.title+'” and all its episodes from the site? This cannot be undone here.')){const f=new FormData();f.append('series',id);try{await send('/delete',f,e.target);toast('Series deleted.');if(editId===id)resetSeries();load()}catch(x){toast(x.message,'err')}}};
+$('mk').onclick=async()=>{const t=$('st').value.trim();if(!t)return toast('Add a title.','err');if(!editId&&!cover)return toast('Choose a cover image.','err');addTag($('ti').value);
+ const f=new FormData();if(editId)f.append('series',editId);f.append('title',t);f.append('genre',$('sg').value);f.append('tags',tags.join(','));f.append('rating',rating);f.append('status',status);f.append('summary',$('ss').value);if(cover)f.append('cover',cover);
+ try{await send(editId?'/update':'/series',f,$('mk'));toast(editId?'Series updated.':'Series created.');resetSeries();load()}catch(x){toast(x.message,'err')}};
+$('go').onclick=async()=>{const s=$('es').value,t=$('et').value.trim();if(!s)return toast('Create a series first.','err');if(!t)return toast('Add an episode title.','err');if(!pages.length)return toast('Add at least one page.','err');
+ const f=new FormData();f.append('series',s);f.append('title',t);f.append('date',$('ed').value);f.append('note',$('en').value);if(thumb)f.append('thumb',thumb);pages.forEach(p=>f.append('images',p));
+ try{await send('/episode',f,$('go'));toast('Episode published! It shows on the site in a minute or two.');pages=[];thumb=null;$('et').value='';$('en').value='';$('tp').innerHTML='<span>Drop or click to choose</span>';pgr();load()}catch(x){toast(x.message,'err')}};
+$('el').onclick=async e=>{const n=e.target.dataset.n;if(!n||!confirm('Delete episode #'+n+'? Later episodes are renumbered.'))return;const f=new FormData();f.append('series',$('es').value);f.append('episode',n);try{await send('/delete',f,e.target);toast('Episode deleted.');load()}catch(x){toast(x.message,'err')}};
+$('sadd').onclick=async()=>{const f=new FormData();f.append('title',$('sn').value);f.append('tag',$('sgt').value);try{await send('/section',f,$('sadd'));toast('Section added.');$('sn').value=$('sgt').value='';load()}catch(x){toast(x.message,'err')}};
+$('xl').onclick=async e=>{const id=e.target.dataset.id;if(!id||!confirm('Remove this section? Series are not deleted.'))return;const f=new FormData();f.append('id',id);try{await send('/section-delete',f,e.target);toast('Section removed.');load()}catch(x){toast(x.message,'err')}};
+async function login(){$('lm').textContent='';if(!A)return $('lm').textContent='Backend not connected.';$('in').disabled=true;
+ try{const r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message==='Failed to fetch'?'Could not reach the backend.':e.message}$('in').disabled=false}
+$('in').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('out').onclick=e=>{e.preventDefault();logout()};
+if(!A)$('warn').hidden=false;$('ed').value=new Date().toISOString().slice(0,10);segs();show();
 </script></body></html>
