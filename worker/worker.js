@@ -24,7 +24,7 @@ async function put(env, path, file, msg) { const r = await gh(env, path, { metho
 const okImg = (f) => f && f.name && ({ png: 1, jpg: 1, jpeg: 1, webp: 1, gif: 1 })[f.name.split('.').pop().toLowerCase()] && f.size <= 10e6;
 const ext = (f) => f.name.split('.').pop().toLowerCase();
 const RATINGS = ['All ages', '13+', '16+', '18+'], STATUSES = ['Under development', 'Ongoing', 'Completed'];
-const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: String(f.get('status') || '').trim().slice(0, 24) || 'Ongoing', tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
+const meta = (f, t) => ({ genre: t('genre', 40), summary: t('summary', 600), rating: RATINGS.includes(f.get('rating')) ? f.get('rating') : 'All ages', status: String(f.get('status') || '').trim().slice(0, 24) || 'Ongoing', release: vIso(String(f.get('release') || '')), tags: t('tags', 300).split(',').map((x) => x.trim().slice(0, 24)).filter(Boolean).slice(0, 8) });
 const dec = (c) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, '')), (x) => x.charCodeAt(0))));
 async function cmtSave(env, s, n, fn) {
   const p = 'comments/' + s + '/' + n + '.json';
@@ -38,6 +38,9 @@ async function cmtSave(env, s, n, fn) {
 }
 const cmeta = (f, t) => ({ name: t('name', 60), species: t('species', 30), role: t('role', 40), age: t('age', 40), bio: t('bio', 2000), traits: t('traits', 300).split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10) });
 const dbx = (u) => { try { const x = new URL(u); if (!/(^|\.)dropbox\.com$|(^|\.)dropboxusercontent\.com$/.test(x.hostname)) return null; x.protocol = 'https:'; x.searchParams.delete('dl'); x.searchParams.set('raw', '1'); return x.toString(); } catch (e) { return null; } };
+const vIso = (v) => { const x = Date.parse(v); return !v || isNaN(x) || x <= Date.now() ? '' : new Date(x).toISOString(); };
+const okOrder = (eps) => { let fut = false, last = 0; for (const e of eps) { const r = e.release ? Date.parse(e.release) : 0, f = r > Date.now(); if (fut && !f) return false; if (f) { if (r < last) return false; last = r; fut = true; } } return true; };
+const ORDER_MSG = 'An episode can’t release before an earlier one. Pick a time after your last scheduled episode, or release the earlier ones first.';
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
 export default {
@@ -96,7 +99,7 @@ export default {
         return out({ comments: r.ok ? dec((await r.json()).content) : [] });
       }
       if (path === '/data' && req.method === 'GET') { if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401); return out((await rd(env)).data); }
-      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete', '/episode-interactive'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete', '/episode-interactive', '/episode-release'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
       const done = (ok) => (ok ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502));
@@ -106,6 +109,7 @@ export default {
         if (!Array.isArray(sc) || !sc.length || sc.length > 40 || !title) return out({ error: 'Add a title and 1 to 40 scenes.' }, 400);
         const { data } = await rd(env), s = data.series.find((x) => x.id === sid);
         if (!s) return out({ error: 'Choose a series.' }, 400);
+      const rel = vIso(t('release', 40)); if (!okOrder([...s.episodes, rel ? { release: rel } : {}])) return out({ error: ORDER_MSG }, 400);
         const imgs = sc.map((_, i) => f.get('img' + i));
         for (const x of [...imgs, thumb]) if (x && x.name && !okImg(x)) return out({ error: 'Images must be PNG/JPG/WEBP/GIF under 10 MB.' }, 400);
         const n = s.episodes.length + 1, dir = 'comics/' + sid + '/' + String(n).padStart(3, '0') + '-' + Date.now().toString(36), scenes = [];
@@ -119,8 +123,15 @@ export default {
         if (thumb && thumb.name) { th = dir + '-thumb.' + ext(thumb); const e = await put(env, th, thumb, 'Interactive episode ' + n + ' thumbnail'); if (e) return out({ error: e }, 502); }
         if (!th) return out({ error: 'Add at least one scene image or a thumbnail.' }, 400);
         const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : new Date().toISOString().slice(0, 10);
-        const ep = { n, title, date, note: t('note', 1000), thumb: th, images: [], interactive: true, start: 1, scenes };
+        const ep = { n, title, date, note: t('note', 1000), thumb: th, images: [], interactive: true, start: 1, scenes, ...(rel ? { release: rel } : {}) };
         return done(await save(env, (d) => { const x = d.series.find((y) => y.id === sid); ep.n = x.episodes.length + 1; x.episodes.push(ep); }, 'Add interactive episode ' + n + ' to ' + sid));
+      }
+      if (path === '/episode-release') {
+        const sid = t('series', 80), n = parseInt(f.get('episode'), 10), rel = vIso(t('release', 40)), { data } = await rd(env), s = data.series.find((x) => x.id === sid);
+        if (!s || !s.episodes[n - 1]) return out({ error: 'Not found.' }, 400);
+        if (!okOrder(s.episodes.map((e, i) => (i === n - 1 ? { ...e, release: rel } : e)))) return out({ error: ORDER_MSG }, 400);
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : null;
+        return done(await save(env, (d) => { const e = d.series.find((x) => x.id === sid).episodes[n - 1]; if (rel) e.release = rel; else delete e.release; if (date) e.date = date; }, (rel ? 'Schedule' : 'Release') + ' episode ' + n + ' of ' + sid));
       }
       if (path === '/comment-delete') {
         const s = t('series', 80), n = parseInt(f.get('episode'), 10), id = t('id', 20);
@@ -170,11 +181,12 @@ export default {
       if (!imgs.length || !title || ![...imgs, ...(thumb && thumb.name ? [thumb] : [])].every(okImg)) return out({ error: 'Add a title and at least one valid image (PNG/JPG/WEBP/GIF under 10 MB).' }, 400);
       const { data } = await rd(env), s = data.series.find((x) => x.id === sid);
       if (!s) return out({ error: 'Choose a series.' }, 400);
+      const rel = vIso(t('release', 40)); if (!okOrder([...s.episodes, rel ? { release: rel } : {}])) return out({ error: ORDER_MSG }, 400);
       const n = s.episodes.length + 1, dir = 'comics/' + sid + '/' + String(n).padStart(3, '0') + '-' + Date.now().toString(36), paths = [];
       for (let i = 0; i < imgs.length; i++) { const p = dir + '-' + String(i + 1).padStart(2, '0') + '.' + ext(imgs[i]), e = await put(env, p, imgs[i], 'Add episode ' + n + ' page ' + (i + 1)); if (e) return out({ error: e }, 502); paths.push(p); }
       let th = paths[0]; if (thumb && thumb.name) { th = dir + '-thumb.' + ext(thumb); const e = await put(env, th, thumb, 'Add episode ' + n + ' thumbnail'); if (e) return out({ error: e }, 502); }
       const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : new Date().toISOString().slice(0, 10);
-      const ep = { n, title, date, note: t('note', 1000), thumb: th, images: paths };
+      const ep = { n, title, date, note: t('note', 1000), thumb: th, images: paths, ...(rel ? { release: rel } : {}) };
       return (await save(env, (d) => { const x = d.series.find((y) => y.id === sid); ep.n = x.episodes.length + 1; x.episodes.push(ep); }, 'Add episode ' + n + ' to ' + sid)) ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502);
     } catch (e) { return out({ error: 'Server error: ' + e.message }, 500); }
   },
