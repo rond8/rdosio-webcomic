@@ -14,6 +14,7 @@
 .drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--mut);cursor:pointer;margin:4px 0 12px}.drop.over,.drop:hover{border-color:var(--acc);color:var(--acc)}.drop img{max-height:200px;border-radius:8px}
 #pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:12px}#pg figure{margin:0;text-align:center;font-size:.75rem;color:var(--mut)}#pg img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px}#pg div{display:flex;gap:2px;justify-content:center}#pg button{padding:2px 7px;font-size:.75rem;border-radius:6px}
 .cnt{float:right;font-size:.75rem;color:var(--mut)}#prog{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:10px 20px;z-index:20;border-top:1px solid var(--line)}#bar{height:6px;background:var(--acc);border-radius:3px;width:0;transition:width .2s;margin-bottom:4px}
+#pvm{position:fixed;inset:0;z-index:40;background:#000b;overflow:auto;padding:14px}.pvbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:14px 14px 0 0;padding:10px 14px}.pvbar .on{background:var(--acc);border-color:var(--acc);color:#fff}#pvf{background:var(--bg);color:var(--fg);border-radius:0 0 14px 14px;padding:16px 18px 30px;min-height:60vh;margin:0 auto;transition:max-width .2s}#pvf.phone{max-width:390px}#pvf h3{margin:18px 0 6px;color:var(--mut);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
 #toasts{position:fixed;top:70px;right:16px;z-index:30;display:flex;flex-direction:column;gap:8px}.toast{background:#1c7c3c;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px #0004;max-width:320px}.toast.err{background:#c62a37}.toast.info{background:var(--acc)}
 </style></head><body>
 <header><div><a class="brand" href="./">RDOS COMICS<small>Admin</small></a><nav><a href="./" target="_blank" rel="noopener">View site</a><a href="#" id="out" hidden>Log out</a></nav></div></header>
@@ -41,7 +42,7 @@
   <label class="chk" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="ix" style="width:auto;margin:0"> Interactive episode (readers make choices)</label>
   <div id="pgbox"><label>Pages, top to bottom <span class="cnt" id="pc"></span></label><div class="drop" id="pd"><span>Drop pages here or click to choose (PNG, JPG, WEBP, GIF · max 10 MB each)</span><input type="file" id="ei" accept="image/*" multiple hidden></div><div id="pg"></div></div>
   <div id="ixbox" hidden><p class="sub">Build scenes. Scene 1 is the start. Add up to 4 choices per scene and pick which scene each leads to. A scene with no choices is an ending.</p><div id="scn"></div><input type="file" id="sci" accept="image/*" hidden><button type="button" id="addsc">+ Add scene</button><p></p></div>
-  <label>Author note (optional)</label><textarea id="en" rows="2" maxlength="1000"></textarea><button class="pri" id="go">Publish episode</button></div>
+  <label>Author note (optional)</label><textarea id="en" rows="2" maxlength="1000"></textarea><button type="button" id="pv">👁 Preview</button> <button class="pri" id="go">Publish episode</button></div>
  <div class="box"><h2>Episodes in this series</h2><div id="el"></div></div>
 </section>
 
@@ -65,6 +66,7 @@
  <div class="box"><h2>Comments</h2><div id="ml"><p class="sub">Choose an episode and load.</p></div></div>
 </section>
 </div></main>
+<div id="pvm" hidden><div style="width:100%;max-width:900px;margin:auto"><div class="pvbar"><b>Preview</b><span class="sub">Nothing is published yet</span><span style="flex:1"></span><button type="button" id="pvd" class="sm on">Desktop</button><button type="button" id="pvp" class="sm">Phone</button><button type="button" id="pvg" class="sm pri">Looks good, publish</button><button type="button" id="pvx" class="sm">Close</button></div><div id="pvf"></div></div></div>
 <div id="prog" hidden><div id="bar"></div><span id="pt" class="sub"></span></div><div id="toasts" aria-live="polite"></div>
 <script src="config.js?v=202612191308"></script>
 <script>
@@ -170,6 +172,27 @@ async function pubIx(){const s=$('es').value,t=$('et').value.trim();if(!s)return
  const f=new FormData();f.append('series',s);f.append('title',t);f.append('date',$('ed').value);f.append('note',$('en').value);if(thumb)f.append('thumb',thumb);
  f.append('scenes',JSON.stringify(SC.map(x=>({text:x.text,choices:x.choices.filter(c=>c.text.trim()).map(c=>({text:c.text.trim(),to:c.to}))}))));SC.forEach((x,i)=>{if(x.file)f.append('img'+i,x.file)});
  try{await send('/episode-interactive',f,$('go'));toast('Interactive episode published! It shows on the site in a minute or two.');SC=[newSc()];thumb=null;$('et').value='';$('en').value='';$('tp').innerHTML='<span>Drop or click to choose</span>';scr();load()}catch(x){toast(x.message,'err')}}
+
+const nlA=t=>esc(t).replace(/\n/g,'<br>');
+function pvWarn(){const w=[];if(!$('es').value)w.push('Create a series first.');if(!$('et').value.trim())w.push('Add an episode title.');
+ if($('ix').checked){if(SC.some(x=>!x.file&&!x.text.trim()))w.push('Some scenes have no image or text.');if(!SC.some(x=>x.file)&&!thumb)w.push('Add a scene image or a thumbnail.');
+  const seen=new Set([0]),q=[0];while(q.length){const i=q.pop();SC[i].choices.forEach(c=>{if(c.text.trim()&&c.to!=null&&SC[c.to]&&!seen.has(c.to)){seen.add(c.to);q.push(c.to)}})}
+  SC.forEach((x,i)=>{if(!seen.has(i))w.push('Scene '+(i+1)+' can’t be reached from the start.');if(x.choices.some(c=>!c.text.trim()))w.push('Scene '+(i+1)+' has an empty choice, which will be ignored.')})}
+ else if(!pages.length)w.push('Add at least one page.');return w}
+function playPv(box){const by={};SC.forEach((x,i)=>by[i+1]={image:x.url,text:x.text,choices:x.choices.filter(c=>c.text.trim()).map(c=>({text:c.text.trim(),to:c.to==null?0:c.to+1}))});let cur=1,hist=[];
+ const draw=()=>{const x=by[cur];if(!x){box.innerHTML='<div class="note" style="text-align:center"><b>— The End —</b></div><div class="ia-n"><button type="button" class="btn" data-k="r">↺ Restart</button></div>';return}
+  box.innerHTML=(x.image?`<img src="${x.image}" alt="">`:'')+(x.text?`<div class="ia-t">${nlA(x.text)}</div>`:'')+(x.choices.length?'<div class="ia-c">'+x.choices.map((c,i)=>`<button type="button" class="btn pri" data-i="${i}">${esc(c.text)}</button>`).join('')+'</div>':'<div class="note" style="text-align:center"><b>— The End —</b></div>')+`<div class="ia-n">${hist.length?'<button type="button" class="btn" data-k="b">‹ Back</button>':''}<button type="button" class="btn" data-k="r">↺ Restart</button></div>`};
+ box.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.i!=null){hist.push(cur);cur=by[cur].choices[+b.dataset.i].to;draw()}else if(b.dataset.k==='b'){cur=hist.pop();draw()}else{cur=1;hist=[];draw()}};draw()}
+function preview(){const ix=$('ix').checked,ser=D.series.find(x=>x.id===$('es').value),title=$('et').value.trim()||'(Untitled episode)',n=ser?ser.episodes.length+1:1,wr=pvWarn(),
+ th=thumb?URL.createObjectURL(thumb):ix?(SC.find(x=>x.url)||{}).url:(pages[0]||{})._u;
+ $('pvf').innerHTML=(wr.length?'<div class="note" style="border-left:4px solid #d92d3a"><b>Fix before publishing:</b><ul style="margin:6px 0 0 18px">'+wr.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'<div class="note" style="border-left:4px solid #1c7c3c">✔ Looks ready to publish.</div>')+
+ '<h3>How it appears in the episode list</h3><div class="eps"><a><img src="'+(th||'')+'" alt=""><span><b>'+esc(title)+(ix?' <em class="bd">Interactive</em>':'')+'<em class="new">NEW</em></b><span class="sub">#'+n+' · '+esc($('ed').value)+'</span></span></a></div>'+
+ '<h3>Reading view</h3><p class="sub">'+(ser?esc(ser.title)+' · ':'')+'#'+n+'</p><h2>'+esc(title)+'</h2>'+(ix?'<div id="pia" class="strip"></div>':'<div class="strip">'+pages.map(f=>'<img src="'+f._u+'" alt="">').join('')+'</div>')+($('en').value.trim()?'<div class="note">'+nlA($('en').value)+'</div>':'');
+ if(ix)playPv($('pia'));$('pvm').hidden=false;document.body.style.overflow='hidden';$('pvm').scrollTop=0}
+function pvClose(){$('pvm').hidden=true;document.body.style.overflow=''}
+$('pv').onclick=preview;$('pvx').onclick=pvClose;$('pvg').onclick=()=>{pvClose();$('go').click()};
+$('pvd').onclick=()=>{$('pvf').classList.remove('phone');$('pvd').classList.add('on');$('pvp').classList.remove('on')};$('pvp').onclick=()=>{$('pvf').classList.add('phone');$('pvp').classList.add('on');$('pvd').classList.remove('on')};
+$('pvm').onclick=e=>{if(e.target===$('pvm'))pvClose()};addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pvm').hidden)pvClose()});
 async function login(){$('lm').textContent='';if(!A)return $('lm').textContent='Backend not connected.';$('in').disabled=true;
  try{const r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message==='Failed to fetch'?'Could not reach the backend.':e.message}$('in').disabled=false}
 $('in').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('out').onclick=e=>{e.preventDefault();logout()};
