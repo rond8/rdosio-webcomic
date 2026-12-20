@@ -31,7 +31,7 @@ async function cmtSave(env, s, n, fn) {
   }
   return false;
 }
-const cmeta = (f, t) => ({ name: t('name', 60), role: t('role', 40), age: t('age', 40), bio: t('bio', 2000), traits: t('traits', 300).split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10) });
+const cmeta = (f, t) => ({ name: t('name', 60), species: t('species', 30), role: t('role', 40), age: t('age', 40), bio: t('bio', 2000), traits: t('traits', 300).split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10) });
 const dbx = (u) => { try { const x = new URL(u); if (!/(^|\.)dropbox\.com$|(^|\.)dropboxusercontent\.com$/.test(x.hostname)) return null; x.protocol = 'https:'; x.searchParams.delete('dl'); x.searchParams.set('raw', '1'); return x.toString(); } catch (e) { return null; } };
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'series';
 
