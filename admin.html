@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612200205">
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612201103">
 <style>
 [hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
 .login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
@@ -15,6 +15,7 @@
 #pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin-bottom:12px}#pg figure{margin:0;text-align:center;font-size:.75rem;color:var(--mut)}#pg img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px}#pg div{display:flex;gap:2px;justify-content:center}#pg button{padding:2px 7px;font-size:.75rem;border-radius:6px}
 .cnt{float:right;font-size:.75rem;color:var(--mut)}#prog{position:fixed;left:0;right:0;bottom:0;background:var(--card);padding:10px 20px;z-index:20;border-top:1px solid var(--line)}#bar{height:6px;background:var(--acc);border-radius:3px;width:0;transition:width .2s;margin-bottom:4px}
 #pvm{position:fixed;inset:0;z-index:40;background:#000b;overflow:auto;padding:14px}.pvbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border-radius:14px 14px 0 0;padding:10px 14px}.pvbar .on{background:var(--acc);border-color:var(--acc);color:#fff}#pvf{background:var(--bg);color:var(--fg);border-radius:0 0 14px 14px;padding:16px 18px 30px;min-height:60vh;margin:0 auto;transition:max-width .2s}#pvf.phone{max-width:390px}#pvf h3{margin:18px 0 6px;color:var(--mut);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em}
+.bar{height:8px;background:var(--bg);border-radius:4px;margin:5px 0}.bar i{display:block;height:100%;background:var(--acc);border-radius:4px}
 #toasts{position:fixed;top:70px;right:16px;z-index:30;display:flex;flex-direction:column;gap:8px}.toast{background:#1c7c3c;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px #0004;max-width:320px}.toast.err{background:#c62a37}.toast.info{background:var(--acc)}
 </style></head><body>
 <header><div><a class="brand" href="./">RDOS COMICS<small>Admin</small></a><nav><a href="./" target="_blank" rel="noopener">View site</a><a href="#" id="out" hidden>Log out</a></nav></div></header>
@@ -23,7 +24,7 @@
 <section id="login" class="box login"><h2>Owner login</h2><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus><button class="pri" id="in" style="width:100%">Log in</button><p id="lm"></p></section>
 <div id="dash" hidden>
 <div class="stats"><div><b id="n1">0</b>Series</div><div><b id="n2">0</b>Episodes</div><div><b id="n3">0</b>Sections</div><div><b id="n4">0</b>Total reads</div></div>
-<div class="tabs"><button data-t="series" class="on">Series</button><button data-t="eps">Episodes</button><button data-t="secs">Sections</button><button data-t="chars">Characters</button><button data-t="cmt">Comments</button></div>
+<div class="tabs"><button data-t="series" class="on">Series</button><button data-t="eps">Episodes</button><button data-t="secs">Sections</button><button data-t="chars">Characters</button><button data-t="cmt">Comments</button><button data-t="stats">Stats</button><button data-t="site">Site</button></div>
 
 <section id="t-series" class="cols">
  <div class="box"><h2 id="sh">New series</h2>
@@ -67,6 +68,18 @@
  <div class="box"><h2>Moderate comments</h2><label>Series</label><select id="ms"></select><label>Episode</label><select id="me"></select><button class="pri" id="mload">Load comments</button></div>
  <div class="box"><h2>Comments</h2><div id="ml"><p class="sub">Choose an episode and load.</p></div></div>
 </section>
+
+<section id="t-stats" class="cols" hidden>
+ <div class="box"><h2>Series performance</h2><div id="sttl"></div></div>
+ <div><div class="box"><h2>Top episodes</h2><div id="stte"></div></div><div class="box"><h2>Backup</h2><p class="sub">Download everything (series, episodes, characters, settings) as one file.</p><button class="pri" id="exp">Download backup (comics.json)</button></div></div>
+</section>
+<section id="t-site" class="cols" hidden>
+ <div class="box"><h2>Site settings</h2><label>Site name</label><input id="ssn" maxlength="60"><label>Tagline (shown on the About page)</label><input id="sst" maxlength="140">
+  <label>Announcement banner (leave empty for none)</label><input id="ssa" maxlength="200" placeholder="New chapter drops Friday!"><label>Announcement link (optional, https://… or #/s/series-id)</label><input id="ssl" maxlength="300">
+  <label>About page text</label><textarea id="ssb" rows="6" maxlength="4000"></textarea><label>Links, one per line as <code>Label | https://…</code></label><textarea id="ssk" rows="4" maxlength="1200" placeholder="Instagram | https://instagram.com/you&#10;Ko-fi | https://ko-fi.com/you"></textarea>
+  <button class="pri" id="ssv">Save settings</button></div>
+ <div class="box"><h2>What this controls</h2><p class="sub">The announcement appears as a dismissible bar at the top of every page, and readers who dismiss it will see the next new announcement. The About page and links appear on the site under About, and an RSS feed is available for readers to follow your updates.</p></div>
+</section>
 </div></main>
 <div id="pvm" hidden><div style="width:100%;max-width:900px;margin:auto"><div class="pvbar"><b>Preview</b><span class="sub">Nothing is published yet</span><span style="flex:1"></span><button type="button" id="pvd" class="sm on">Desktop</button><button type="button" id="pvp" class="sm">Phone</button><button type="button" id="pvg" class="sm pri">Looks good, publish</button><button type="button" id="pvx" class="sm">Close</button></div><div id="pvf"></div></div></div>
 <div id="prog" hidden><div id="bar"></div><span id="pt" class="sub"></span></div><div id="toasts" aria-live="polite"></div>
@@ -80,7 +93,7 @@ function toast(m,t){const d=document.createElement('div');d.className='toast '+(
 function prog(p){$('prog').hidden=p===null;$('bar').style.width=(p||0)+'%';$('pt').textContent=p===100?'Saving to GitHub…':'Uploading '+p+'%'}
 function logout(expired){sessionStorage.removeItem('wc_t');show();if(expired)toast('Session ended. Please log in again.','err')}
 function show(){const t=tok();$('login').hidden=!!t;$('dash').hidden=!t;$('out').hidden=!t;if(t){go2(sessionStorage.wc_tab||'series');load()}}
-function go2(n){sessionStorage.wc_tab=n;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));['series','eps','secs','chars','cmt'].forEach(x=>$('t-'+x).hidden=x!==n)}
+function go2(n){sessionStorage.wc_tab=n;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===n));['series','eps','secs','chars','cmt','stats','site'].forEach(x=>$('t-'+x).hidden=x!==n)}
 document.querySelector('.tabs').onclick=e=>e.target.dataset.t&&go2(e.target.dataset.t);
 function send(path,fd,btn){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',A+path);x.setRequestHeader('Authorization','Bearer '+tok());if(btn)btn.disabled=true;
  x.upload.onprogress=e=>{if(e.lengthComputable)prog(Math.round(e.loaded/e.total*100))};
@@ -206,6 +219,16 @@ function pvClose(){$('pvm').hidden=true;document.body.style.overflow=''}
 $('pv').onclick=preview;$('pvx').onclick=pvClose;$('pvg').onclick=()=>{pvClose();$('go').click()};
 $('pvd').onclick=()=>{$('pvf').classList.remove('phone');$('pvd').classList.add('on');$('pvp').classList.remove('on')};$('pvp').onclick=()=>{$('pvf').classList.add('phone');$('pvp').classList.add('on');$('pvd').classList.remove('on')};
 $('pvm').onclick=e=>{if(e.target===$('pvm'))pvClose()};addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('pvm').hidden)pvClose()});
+
+function stats(){const rows=D.series.map(s=>({s,r:V['s:'+s.id]||0,i:V['i:'+s.id]||0,l:s.episodes.reduce((t,p)=>t+(V['l:'+s.id+':'+p.n]||0),0)})).sort((x,y)=>y.r-x.r),mx=Math.max(1,...rows.map(x=>x.r));
+ $('sttl').innerHTML=rows.map(x=>`<div class="row"><div class="grow"><b>${esc(x.s.title)}</b><div class="bar"><i style="width:${x.r/mx*100}%"></i></div><span class="sub">👁 ${x.r} reads · ♥ ${x.l} likes · ★ ${x.i} interested · ${x.s.episodes.length} episode(s)</span></div></div>`).join('')||'<p class="sub">No data yet.</p>';
+ const eps=D.series.flatMap(s=>s.episodes.map(p=>({s,p,r:V['e:'+s.id+':'+p.n]||0,l:V['l:'+s.id+':'+p.n]||0}))).sort((x,y)=>y.r-x.r).slice(0,10);
+ $('stte').innerHTML=eps.map((x,i)=>`<div class="row"><b style="width:22px;color:var(--mut)">${i+1}</b><div class="grow"><b>${esc(x.s.title)} #${x.p.n}</b><span class="sub">${esc(x.p.title)} · 👁 ${x.r} · ♥ ${x.l}</span></div></div>`).join('')||'<p class="sub">No episodes yet.</p>'}
+function fillSite(){const s=D.site||{},an=s.announcement||{};$('ssn').value=D.title||'';$('sst').value=s.tagline||'';$('ssa').value=an.text||'';$('ssl').value=an.link||'';$('ssb').value=s.about||'';$('ssk').value=(s.links||[]).map(l=>l.label+' | '+l.url).join('\n')}
+const _render2=render;render=function(){_render2();stats();if(!fillSite.done){fillSite();fillSite.done=1}};
+$('exp').onclick=()=>{const b=new Blob([JSON.stringify(D,null,2)],{type:'application/json'}),u=document.createElement('a');u.href=URL.createObjectURL(b);u.download='comics-backup-'+todayL()+'.json';u.click();toast('Backup downloaded.')};
+$('ssv').onclick=async()=>{const f=new FormData();f.append('title',$('ssn').value);f.append('tagline',$('sst').value);f.append('announcement',$('ssa').value);f.append('announcement_link',$('ssl').value);f.append('about',$('ssb').value);f.append('links',$('ssk').value);
+ try{await send('/site',f,$('ssv'));toast('Settings saved. Live in a minute or two.');load()}catch(x){toast(x.message,'err')}};
 async function login(){$('lm').textContent='';if(!A)return $('lm').textContent='Backend not connected.';$('in').disabled=true;
  try{const r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message==='Failed to fetch'?'Could not reach the backend.':e.message}$('in').disabled=false}
 $('in').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('out').onclick=e=>{e.preventDefault();logout()};

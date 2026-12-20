@@ -8,6 +8,11 @@ export class Counter extends DurableObject {
     if (!on && has) { sql.exec('DELETE FROM iv WHERE h = ? AND s = ?', h, s); sql.exec('UPDATE v SET n = MAX(n - 1, 0) WHERE k = ?', 'i:' + s); }
   }
   hit(s, n) { for (const k of ['s:' + s, 'e:' + s + ':' + n]) this.ctx.storage.sql.exec('INSERT INTO v (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1', k); }
+  like(s, h, on) {
+    const sql = this.ctx.storage.sql, key = 'l:' + s, has = sql.exec('SELECT 1 FROM iv WHERE h = ? AND s = ?', h, key).toArray().length > 0;
+    if (on && !has) { sql.exec('INSERT INTO iv (h, s) VALUES (?, ?)', h, key); sql.exec('INSERT INTO v (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1', key); }
+    if (!on && has) { sql.exec('DELETE FROM iv WHERE h = ? AND s = ?', h, key); sql.exec('UPDATE v SET n = MAX(n - 1, 0) WHERE k = ?', key); }
+  }
   all() { const o = {}; for (const r of this.ctx.storage.sql.exec('SELECT k, n FROM v').toArray()) o[r.k] = r.n; return o; }
 }
 const enc = new TextEncoder();
@@ -66,6 +71,25 @@ export default {
         await env.COUNTER.get(env.COUNTER.idFromName('main')).hit(s, n);
         return out({ ok: true });
       }
+      if (path === '/like' && req.method === 'POST') {
+        if (!env.COUNTER) return out({ ok: false });
+        const b = await req.json(), s = String(b.s || '').slice(0, 80), n = parseInt(b.n, 10), ip = req.headers.get('CF-Connecting-IP') || 'x';
+        const site = await (await fetch('https://raw.githubusercontent.com/' + env.REPO + '/main/comics.json', { cf: { cacheTtl: 120 } })).json(), sr = (site.series || []).find((x) => x.id === s);
+        if (!sr || !sr.episodes[n - 1]) return out({ error: 'Not found.' }, 400);
+        const h = b64u(await crypto.subtle.digest('SHA-256', enc.encode(ip + (env.SESSION_SECRET || ''))));
+        await env.COUNTER.get(env.COUNTER.idFromName('main')).like(s + ':' + n, h, !!b.on);
+        return out({ ok: true });
+      }
+      if (path === '/feed.xml' && req.method === 'GET') {
+        const site = await (await fetch('https://raw.githubusercontent.com/' + env.REPO + '/main/comics.json', { cf: { cacheTtl: 300 } })).json(), base = env.ALLOWED_ORIGIN, now = Date.now(), items = [];
+        for (const s of site.series || []) { if (s.release && Date.parse(s.release) > now) continue; for (const e of s.episodes) { if (e.release && Date.parse(e.release) > now) continue; items.push({ s, e }); } }
+        items.sort((a, b) => String(b.e.release || b.e.date).localeCompare(String(a.e.release || a.e.date)) || b.e.n - a.e.n);
+        const x = (v) => String(v == null ? '' : v).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+        const dt = (v) => { const d = new Date(v); return (isNaN(d) ? new Date() : d).toISOString(); };
+        const xml = '<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>' + x(site.title || 'Webcomic') + '</title><id>' + x(base) + '/</id><link href="' + x(base) + '/"/><updated>' + new Date().toISOString() + '</updated>' +
+          items.slice(0, 30).map(({ s, e }) => '<entry><title>' + x(s.title + ' · ' + e.title) + '</title><id>' + x(base + '/#/s/' + s.id + '/' + e.n) + '</id><link href="' + x(base + '/#/s/' + s.id + '/' + e.n) + '"/><updated>' + dt(e.release || e.date) + '</updated><summary>' + x(s.title + ' episode ' + e.n + (e.note ? ': ' + e.note : '')) + '</summary></entry>').join('') + '</feed>';
+        return new Response(xml, { headers: { 'Content-Type': 'application/atom+xml; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...cors } });
+      }
       if (path === '/interest' && req.method === 'POST') {
         if (!env.COUNTER) return out({ ok: false });
         const b = await req.json(), s = String(b.s || '').slice(0, 80), ip = req.headers.get('CF-Connecting-IP') || 'x';
@@ -99,7 +123,7 @@ export default {
         return out({ comments: r.ok ? dec((await r.json()).content) : [] });
       }
       if (path === '/data' && req.method === 'GET') { if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401); return out((await rd(env)).data); }
-      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete', '/episode-interactive', '/episode-release'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete', '/episode-interactive', '/episode-release', '/site'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
       const done = (ok) => (ok ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502));
@@ -132,6 +156,13 @@ export default {
         if (!okOrder(s.episodes.map((e, i) => (i === n - 1 ? { ...e, release: rel } : e)))) return out({ error: ORDER_MSG }, 400);
         const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : null;
         return done(await save(env, (d) => { const e = d.series.find((x) => x.id === sid).episodes[n - 1]; if (rel) e.release = rel; else delete e.release; if (date) e.date = date; }, (rel ? 'Schedule' : 'Release') + ' episode ' + n + ' of ' + sid));
+      }
+      if (path === '/site') {
+        const alink = t('announcement_link', 300);
+        if (alink && !/^https:\/\//.test(alink) && !/^#\//.test(alink)) return out({ error: 'Announcement link must start with https:// or #/' }, 400);
+        const links = t('links', 1200).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((p) => p.length >= 2 && p[0] && /^https:\/\//.test(p[1])).slice(0, 8).map((p) => ({ label: p[0].slice(0, 30), url: p[1].slice(0, 300) }));
+        const text = t('announcement', 200), title = t('title', 60) || 'RDOS COMICS', tagline = t('tagline', 140), about = t('about', 4000);
+        return done(await save(env, (d) => { const old = (d.site && d.site.announcement) || {}; d.title = title; d.site = { tagline, about, links, announcement: { text, link: alink, t: text ? (text === old.text && old.t ? old.t : Date.now()) : 0 } }; }, 'Update site settings'));
       }
       if (path === '/comment-delete') {
         const s = t('series', 80), n = parseInt(f.get('episode'), 10), id = t('id', 20);
