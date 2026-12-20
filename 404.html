@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Page not found | RDOS COMICS</title><meta name="theme-color" content="#1d5cff"><link rel="stylesheet" href="/style.css?v=202612200205">
+<script>try{var t=localStorage.getItem('wc_theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script></head><body>
+<header><div><a class="brand" href="/">RDOS COMICS</a><nav><a href="/#/characters">Characters</a><a href="/#/library">★ Library</a></nav></div></header>
+<main><div class="nf"><div class="nf404">404</div><h2>This page wandered off the panel</h2><p class="sub">We couldn't find what you were looking for. The link may be old, or the page was moved or deleted.</p>
+<form id="nfq"><input id="q" type="search" placeholder="Search comics, tags, genres…" aria-label="Search"><button class="btn pri">Search</button></form>
+<div class="acts"><a class="btn pri" href="/">Go home</a><a class="btn" href="/#/characters">Characters</a><a class="btn" href="/#/library">★ Library</a></div></div>
+<div id="sg"></div></main>
+<footer>© <span id="yr"></span> RDOS COMICS · by <a href="https://apps.rdosio.shop">RD Osio</a></footer>
+<script>
+document.getElementById('yr').textContent=new Date().getFullYear();
+document.getElementById('nfq').onsubmit=function(e){e.preventDefault();var v=document.getElementById('q').value.trim();location.href='/#/'+(v?'q/'+encodeURIComponent(v):'')};
+fetch('/comics.json',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+  var L=(d.series||[]).slice().sort(function(){return Math.random()-.5}).slice(0,4);if(!L.length)return;
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+  document.getElementById('sg').innerHTML='<h2>Maybe you\'d like these</h2><div class="shelf">'+L.map(function(s){var img=/^https?:/.test(s.cover)?s.cover:'/'+s.cover;
+    return'<a class="card" href="/#/s/'+encodeURIComponent(s.id)+'"><div class="cv"><img src="'+esc(img)+'" alt="" loading="lazy"></div><b>'+esc(s.title)+'</b><span>'+esc(s.genre)+'</span></a>'}).join('')+'</div>'}).catch(function(){});
+</script></body></html>
