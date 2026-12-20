@@ -47,5 +47,22 @@
       "title": "Underdevelopment",
       "tag": "Underdevelopment"
     }
+  ],
+  "characters": [
+    {
+      "id": "vito-mxv9oohd",
+      "series": "vito-journey",
+      "name": "Vito",
+      "species": "alien",
+      "role": "Main character",
+      "age": "200",
+      "bio": "vito is an alien visited the ph to learn about human and learn to be one of them.",
+      "traits": [
+        "cute",
+        "funny",
+        "softhearted"
+      ],
+      "image": "https://www.dropbox.com/scl/fi/cxkf8l5w3fjtcc63d1z1q/Gemini_Generated_Image_86f10cbd0bdfcdf6.png?rlkey=ohadk20o3qidzkusr625o9ffd&st=glvugbdv&raw=1"
+    }
   ]
 }
