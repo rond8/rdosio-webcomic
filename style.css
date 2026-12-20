@@ -53,3 +53,6 @@ img{max-width:100%}html,body{overflow-x:hidden}
 .bio{background:var(--card);border-radius:12px;padding:16px 18px;margin:14px 0;line-height:1.7;overflow-wrap:anywhere}.trait{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:999px;padding:2px 12px;font-size:.85rem}
 
 .bd.sc{background:#d92d3a;border-color:#d92d3a;color:#fff}.bd.sr{color:#0e9aa7;border-color:#0e9aa7}
+
+.mention{color:var(--acc);font-weight:700}.mention:hover{text-decoration:underline}
+.ia-t{background:var(--card);padding:14px 16px;border-radius:10px;margin:10px 0;line-height:1.7;overflow-wrap:anywhere}.ia-c{display:grid;gap:8px;margin:12px 0}.ia-c .btn{text-align:left;border-radius:12px;padding:12px 16px}.ia-n{display:flex;gap:8px;justify-content:center;margin:12px 0}

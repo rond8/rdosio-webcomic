@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612191318">
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612200131">
 <style>
 [hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
 .login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
@@ -38,7 +38,9 @@
 <section id="t-eps" class="cols" hidden>
  <div class="box"><h2>New episode</h2><label>Series</label><select id="es"></select><label>Episode title</label><input id="et" maxlength="120"><label>Date</label><input id="ed" type="date">
   <label>Thumbnail (optional, first page is used otherwise)</label><div class="drop" id="td"><div id="tp"><span>Drop or click to choose</span></div><input type="file" id="eh" accept="image/*" hidden></div>
-  <label>Pages, top to bottom <span class="cnt" id="pc"></span></label><div class="drop" id="pd"><span>Drop pages here or click to choose (PNG, JPG, WEBP, GIF · max 10 MB each)</span><input type="file" id="ei" accept="image/*" multiple hidden></div><div id="pg"></div>
+  <label class="chk" style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="ix" style="width:auto;margin:0"> Interactive episode (readers make choices)</label>
+  <div id="pgbox"><label>Pages, top to bottom <span class="cnt" id="pc"></span></label><div class="drop" id="pd"><span>Drop pages here or click to choose (PNG, JPG, WEBP, GIF · max 10 MB each)</span><input type="file" id="ei" accept="image/*" multiple hidden></div><div id="pg"></div></div>
+  <div id="ixbox" hidden><p class="sub">Build scenes. Scene 1 is the start. Add up to 4 choices per scene and pick which scene each leads to. A scene with no choices is an ending.</p><div id="scn"></div><input type="file" id="sci" accept="image/*" hidden><button type="button" id="addsc">+ Add scene</button><p></p></div>
   <label>Author note (optional)</label><textarea id="en" rows="2" maxlength="1000"></textarea><button class="pri" id="go">Publish episode</button></div>
  <div class="box"><h2>Episodes in this series</h2><div id="el"></div></div>
 </section>
@@ -52,7 +54,7 @@
   <label>Species / race</label><input id="csp" list="spl" maxlength="30" placeholder="Human, Fairy, Vampire…"><datalist id="spl"><option>Human</option><option>Fairy</option><option>Vampire</option><option>Werewolf</option><option>Demon</option><option>Angel</option><option>Elf</option><option>Witch / Mage</option><option>Dragon</option><option>Spirit / Ghost</option><option>Android / Robot</option><option>Beast</option><option>Half-human</option><option>Unknown</option></datalist>
   <label>Role</label><input id="cr" list="rl" maxlength="40" placeholder="Main character, Villain…"><datalist id="rl"><option>Main character</option><option>Supporting</option><option>Villain</option><option>Side character</option></datalist>
   <label>Age / quick facts</label><input id="ca" maxlength="40" placeholder="17 · Height 170 cm"><label>Traits (comma separated)</label><input id="ct" maxlength="300" placeholder="brave, hot-headed, loyal">
-  <label>Profile / bio <span class="cnt" id="cc">0/2000</span></label><textarea id="cb" rows="6" maxlength="2000"></textarea>
+  <label>Profile / bio <span class="cnt" id="cc">0/2000</span></label><textarea id="cb" rows="6" maxlength="2000"></textarea><select id="mn"></select><p class="sub">Tip: write [[Name]] in the bio, or use the menu above, to link to another character.</p>
   <label>Portrait (portrait orientation works best)</label><div class="drop" id="cid"><div id="cip"><span>Drop or click to choose</span></div><input type="file" id="ci" accept="image/*" hidden></div>
   <label>…or paste a Dropbox share link (in Dropbox: Share → Create link → Copy)</label><input id="ciu" maxlength="600" placeholder="https://www.dropbox.com/scl/fi/…">
   <button class="pri" id="cm1">Add character</button> <button id="cx2" hidden>Cancel edit</button></div>
@@ -83,11 +85,11 @@ function send(path,fd,btn){return new Promise((res,rej)=>{const x=new XMLHttpReq
 async function load(){try{const r=await fetch(A+'/data',{headers:{Authorization:'Bearer '+tok()}});if(r.status===401)return logout(true);D=await r.json();D.series=D.series||[];D.sections=D.sections||[];try{V=(await (await fetch(A+'/views')).json()).counts||{}}catch(x){}render()}catch(e){toast('Could not load your comics.','err')}}
 function badges(s){return`<div class="bds"><em class="bd">${esc(s.status||'Ongoing')}</em><em class="bd${s.rating==='18+'?' r18':''}">${esc(s.rating||'All ages')}</em></div>`}
 function render(){const eps=D.series.reduce((a,s)=>a+s.episodes.length,0);$('n1').textContent=D.series.length;$('n2').textContent=eps;$('n3').textContent=D.sections.length;$('n4').textContent=D.series.reduce((t,s)=>t+(V['s:'+s.id]||0),0);
- $('sl').innerHTML=D.series.map(s=>`<div class="row"><img src="${esc(s.cover)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(s.title)}</b>${badges(s)}<span class="sub">${s.episodes.length} episode(s) · 👁 ${V['s:'+s.id]||0} reads</span></div><button class="sm" data-a="edit" data-id="${esc(s.id)}">Edit</button><button class="sm danger" data-a="del" data-id="${esc(s.id)}">Delete</button></div>`).join('')||'<p class="sub">No series yet. Create your first one.</p>';
+ $('sl').innerHTML=D.series.map(s=>`<div class="row"><img src="${esc(s.cover)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(s.title)}</b>${badges(s)}<span class="sub">${s.episodes.length} episode(s) · 👁 ${V['s:'+s.id]||0} reads${V['i:'+s.id]?' · ♥ '+V['i:'+s.id]+' interested':''}</span></div><button class="sm" data-a="edit" data-id="${esc(s.id)}">Edit</button><button class="sm danger" data-a="del" data-id="${esc(s.id)}">Delete</button></div>`).join('')||'<p class="sub">No series yet. Create your first one.</p>';
  const cur=$('es').value;$('es').innerHTML=D.series.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');if(D.series.some(s=>s.id===cur))$('es').value=cur;epl();
  const all=[...new Set(D.series.flatMap(s=>s.tags||[]))].sort();$('tl').innerHTML=all.map(t=>`<option value="${esc(t)}">`).join('');
  $('xl').innerHTML=D.sections.map(x=>`<div class="row"><div class="grow"><b>${esc(x.title)}</b><span class="sub">#${esc(x.tag)}</span></div><button class="sm danger" data-id="${esc(x.id)}">Remove</button></div>`).join('')||'<p class="sub">No extra sections yet.</p>'}
-function epl(){const s=D.series.find(x=>x.id===$('es').value);$('el').innerHTML=s&&s.episodes.length?s.episodes.slice().reverse().map(p=>`<div class="row ep"><img src="${esc(p.thumb)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>#${p.n} ${esc(p.title)}</b><span class="sub">${esc(p.date||'')} · ${p.images.length} page(s) · 👁 ${V['e:'+s.id+':'+p.n]||0}</span></div><button class="sm danger" data-n="${p.n}">Delete</button></div>`).join(''):'<p class="sub">No episodes yet.</p>'}
+function epl(){const s=D.series.find(x=>x.id===$('es').value);$('el').innerHTML=s&&s.episodes.length?s.episodes.slice().reverse().map(p=>`<div class="row ep"><img src="${esc(p.thumb)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>#${p.n} ${esc(p.title)}</b><span class="sub">${esc(p.date||'')} · ${p.scenes?p.scenes.length+' scenes (interactive)':p.images.length+' page(s)'} · 👁 ${V['e:'+s.id+':'+p.n]||0}</span></div><button class="sm danger" data-n="${p.n}">Delete</button></div>`).join(''):'<p class="sub">No episodes yet.</p>'}
 $('es').onchange=epl;
 function seg(el,opts,get,set){el.innerHTML=opts.map(o=>`<button type="button" data-v="${o}" class="${get()===o?'on':''}">${o}</button>`).join('');el.onclick=e=>{const v=e.target.dataset.v;if(v){set(v);seg(el,opts,get,set)}}}
 const segs=()=>{seg($('rg'),RT,()=>rating,v=>rating=v);seg($('sa'),SA,()=>status,v=>{status=v;$('sx2').value=''})};
@@ -113,7 +115,7 @@ $('sl').onclick=async e=>{const id=e.target.dataset.id,a=e.target.dataset.a;if(!
 $('mk').onclick=async()=>{const t=$('st').value.trim();if(!t)return toast('Add a title.','err');if(!editId&&!cover)return toast('Choose a cover image.','err');addTag($('ti').value);
  const f=new FormData();if(editId)f.append('series',editId);f.append('title',t);f.append('genre',$('sg').value);f.append('tags',tags.join(','));f.append('rating',rating);f.append('status',status);f.append('summary',$('ss').value);if(cover)f.append('cover',cover);
  try{await send(editId?'/update':'/series',f,$('mk'));toast(editId?'Series updated.':'Series created.');resetSeries();load()}catch(x){toast(x.message,'err')}};
-$('go').onclick=async()=>{const s=$('es').value,t=$('et').value.trim();if(!s)return toast('Create a series first.','err');if(!t)return toast('Add an episode title.','err');if(!pages.length)return toast('Add at least one page.','err');
+$('go').onclick=async()=>{if($('ix').checked)return pubIx();const s=$('es').value,t=$('et').value.trim();if(!s)return toast('Create a series first.','err');if(!t)return toast('Add an episode title.','err');if(!pages.length)return toast('Add at least one page.','err');
  const f=new FormData();f.append('series',s);f.append('title',t);f.append('date',$('ed').value);f.append('note',$('en').value);if(thumb)f.append('thumb',thumb);pages.forEach(p=>f.append('images',p));
  try{await send('/episode',f,$('go'));toast('Episode published! It shows on the site in a minute or two.');pages=[];thumb=null;$('et').value='';$('en').value='';$('tp').innerHTML='<span>Drop or click to choose</span>';pgr();load()}catch(x){toast(x.message,'err')}};
 $('el').onclick=async e=>{const n=e.target.dataset.n;if(!n||!confirm('Delete episode #'+n+'? Later episodes are renumbered.'))return;const f=new FormData();f.append('series',$('es').value);f.append('episode',n);try{await send('/delete',f,e.target);toast('Episode deleted.');load()}catch(x){toast(x.message,'err')}};
@@ -129,7 +131,9 @@ function resetC(){editC=null;cImg=null;['cn','csp','cr','ca','ct','cb','ciu'].fo
 $('cx2').onclick=resetC;
 function renderX(){const so=D.series.map(s=>`<option value="${esc(s.id)}">${esc(s.title)}</option>`).join(''),keep=[$('cs').value,$('ms').value];$('cs').innerHTML=so;$('ms').innerHTML=so;if(keep[0])$('cs').value=keep[0];if(keep[1])$('ms').value=keep[1];mep();
  $('cl2').innerHTML=(D.characters||[]).map(c=>{const s=D.series.find(x=>x.id===c.series);return`<div class="row"><img src="${esc(c.image)}" alt="" onerror="this.style.opacity=.3"><div class="grow"><b>${esc(c.name)}</b><span class="sub">${esc([c.species,c.role].filter(Boolean).join(' · '))} · ${esc(s?s.title:'?')}</span></div><button class="sm" data-a="e" data-id="${esc(c.id)}">Edit</button><button class="sm danger" data-a="d" data-id="${esc(c.id)}">Delete</button></div>`}).join('')||'<p class="sub">No characters yet.</p>'}
-const _render=render;render=function(){_render();renderX()};
+const _render=render;render=function(){_render();renderX();mnfill()};
+function mnfill(){$('mn').innerHTML='<option value="">+ Mention a character…</option>'+(D.characters||[]).filter(c=>c.id!==editC).map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}
+$('mn').onchange=()=>{const v=$('mn').value;if(!v)return;const t=$('cb'),s=t.selectionStart==null?t.value.length:t.selectionStart,e=t.selectionEnd==null?s:t.selectionEnd;t.value=t.value.slice(0,s)+'[['+v+']]'+t.value.slice(e);t.focus();$('cb').oninput();$('mn').value=''};
 $('cl2').onclick=async e=>{const id=e.target.dataset.id,a=e.target.dataset.a;if(!id)return;const c=(D.characters||[]).find(x=>x.id===id);
  if(a==='e'){resetC();editC=id;$('cs').value=c.series;$('cn').value=c.name;$('csp').value=c.species||'';$('cr').value=c.role||'';$('ca').value=c.age||'';$('ct').value=(c.traits||[]).join(', ');$('cb').value=c.bio||'';$('cb').oninput();$('ciu').value=/^https?:/.test(c.image||'')?c.image:'';$('cip').innerHTML=c.image?`<img src="${esc(c.image)}" alt="" referrerpolicy="no-referrer" style="max-height:140px;border-radius:8px">`:'';$('ch').textContent='Edit: '+c.name;$('cm1').textContent='Save changes';$('cx2').hidden=false;$('cn').scrollIntoView({behavior:'smooth',block:'center'})}
  if(a==='d'&&confirm('Delete “'+c.name+'” from the character guide?')){const f=new FormData();f.append('id',id);try{await send('/character-delete',f,e.target);toast('Character deleted.');if(editC===id)resetC();load()}catch(x){toast(x.message,'err')}}};
@@ -143,6 +147,29 @@ async function mload(){const s=$('ms').value,n=$('me').value;if(!s||!n){$('ml').
  $('ml').innerHTML=(j.comments||[]).slice().reverse().map(c=>`<div class="row"><div class="grow"><b>${esc(c.name)}</b> <span class="sub">${new Date(c.t).toLocaleString()}</span><div style="overflow-wrap:anywhere">${esc(c.text)}</div></div><button class="sm danger" data-id="${esc(c.id)}">Delete</button></div>`).join('')||'<p class="sub">No comments on this episode.</p>'}catch(e){toast('Could not load comments.','err')}}
 $('mload').onclick=mload;
 $('ml').onclick=async e=>{const id=e.target.dataset.id;if(!id||!confirm('Delete this comment?'))return;const f=new FormData();f.append('series',$('ms').value);f.append('episode',$('me').value);f.append('id',id);try{await send('/comment-delete',f,e.target);toast('Comment deleted.');mload()}catch(x){toast(x.message,'err')}};
+
+const newSc=()=>({file:null,url:'',text:'',choices:[]});let SC=[newSc()],scT=0;
+function scr(){$('scn').innerHTML=SC.map((x,i)=>`<div class="box" style="background:var(--bg)" data-i="${i}"><b>Scene ${i+1}${i===0?' (start)':''}</b> <button type="button" class="sm danger" data-a="rs" ${SC.length>1?'':'disabled'}>Remove</button>
+ <div class="drop" data-a="img">${x.url?`<img src="${x.url}" alt="">`:'<span>Click to add the scene image</span>'}</div>
+ <textarea rows="2" maxlength="800" placeholder="Caption / dialogue (optional)" data-f="text">${esc(x.text)}</textarea>
+ ${x.choices.map((c,j)=>`<div class="row"><input data-f="ct" data-j="${j}" maxlength="100" placeholder="Choice text" value="${esc(c.text)}" style="margin:0"><select data-f="cto" data-j="${j}" style="margin:0;width:auto"><option value="">→ The End</option>${SC.map((_,k)=>`<option value="${k}" ${c.to===k?'selected':''}>→ Scene ${k+1}</option>`).join('')}</select><button type="button" class="sm danger" data-a="rc" data-j="${j}">✕</button></div>`).join('')}
+ ${x.choices.length<4?'<button type="button" class="sm" data-a="ac">+ Add choice</button>':''}</div>`).join('')}
+$('ix').onchange=()=>{$('pgbox').hidden=$('ix').checked;$('ixbox').hidden=!$('ix').checked;if($('ix').checked)scr()};
+$('addsc').onclick=()=>{if(SC.length>=40)return toast('Maximum 40 scenes.','err');SC.push(newSc());scr()};
+$('sci').onchange=()=>{const f=pick([...$('sci').files])[0];$('sci').value='';if(f){SC[scT].file=f;SC[scT].url=URL.createObjectURL(f);scr()}};
+$('scn').onclick=e=>{const b=e.target.closest('[data-a]'),bx=e.target.closest('[data-i]');if(!b||!bx)return;const i=+bx.dataset.i,a=b.dataset.a;
+ if(a==='img'){scT=i;$('sci').click();return}
+ if(a==='ac')SC[i].choices.push({text:'',to:null});
+ if(a==='rc')SC[i].choices.splice(+b.dataset.j,1);
+ if(a==='rs'){SC.splice(i,1);SC.forEach(s=>s.choices.forEach(c=>{if(c.to===i)c.to=null;else if(c.to>i)c.to--}))}
+ scr()};
+$('scn').oninput=e=>{const bx=e.target.closest('[data-i]');if(!bx)return;const x=SC[+bx.dataset.i],f=e.target.dataset.f;if(f==='text')x.text=e.target.value;if(f==='ct')x.choices[+e.target.dataset.j].text=e.target.value};
+$('scn').onchange=e=>{const bx=e.target.closest('[data-i]');if(bx&&e.target.dataset.f==='cto')SC[+bx.dataset.i].choices[+e.target.dataset.j].to=e.target.value===''?null:+e.target.value};
+async function pubIx(){const s=$('es').value,t=$('et').value.trim();if(!s)return toast('Create a series first.','err');if(!t)return toast('Add an episode title.','err');
+ if(SC.some(x=>!x.file&&!x.text.trim()))return toast('Each scene needs an image or some text.','err');if(!SC.some(x=>x.file)&&!thumb)return toast('Add a scene image or a thumbnail.','err');
+ const f=new FormData();f.append('series',s);f.append('title',t);f.append('date',$('ed').value);f.append('note',$('en').value);if(thumb)f.append('thumb',thumb);
+ f.append('scenes',JSON.stringify(SC.map(x=>({text:x.text,choices:x.choices.filter(c=>c.text.trim()).map(c=>({text:c.text.trim(),to:c.to}))}))));SC.forEach((x,i)=>{if(x.file)f.append('img'+i,x.file)});
+ try{await send('/episode-interactive',f,$('go'));toast('Interactive episode published! It shows on the site in a minute or two.');SC=[newSc()];thumb=null;$('et').value='';$('en').value='';$('tp').innerHTML='<span>Drop or click to choose</span>';scr();load()}catch(x){toast(x.message,'err')}}
 async function login(){$('lm').textContent='';if(!A)return $('lm').textContent='Backend not connected.';$('in').disabled=true;
  try{const r=await fetch(A+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('pw').value})}),j=await r.json();if(!r.ok)throw new Error(j.error);sessionStorage.setItem('wc_t',j.token);$('pw').value='';show()}catch(e){$('lm').textContent=e.message==='Failed to fetch'?'Could not reach the backend.':e.message}$('in').disabled=false}
 $('in').onclick=login;$('pw').onkeydown=e=>{if(e.key==='Enter')login()};$('out').onclick=e=>{e.preventDefault();logout()};

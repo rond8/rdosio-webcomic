@@ -1,7 +1,12 @@
 // Cloudflare Worker: owner-only login + upload API. Secrets: GITHUB_TOKEN, SESSION_SECRET, OWNER_PASSWORD. Vars: REPO, ALLOWED_ORIGIN.
 import { DurableObject } from 'cloudflare:workers';
 export class Counter extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS v (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)'); }
+  constructor(ctx, env) { super(ctx, env); ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS v (k TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)'); ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS iv (h TEXT NOT NULL, s TEXT NOT NULL, PRIMARY KEY (h, s))'); }
+  interest(s, h, on) {
+    const sql = this.ctx.storage.sql, has = sql.exec('SELECT 1 FROM iv WHERE h = ? AND s = ?', h, s).toArray().length > 0;
+    if (on && !has) { sql.exec('INSERT INTO iv (h, s) VALUES (?, ?)', h, s); sql.exec('INSERT INTO v (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1', 'i:' + s); }
+    if (!on && has) { sql.exec('DELETE FROM iv WHERE h = ? AND s = ?', h, s); sql.exec('UPDATE v SET n = MAX(n - 1, 0) WHERE k = ?', 'i:' + s); }
+  }
   hit(s, n) { for (const k of ['s:' + s, 'e:' + s + ':' + n]) this.ctx.storage.sql.exec('INSERT INTO v (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1', k); }
   all() { const o = {}; for (const r of this.ctx.storage.sql.exec('SELECT k, n FROM v').toArray()) o[r.k] = r.n; return o; }
 }
@@ -58,6 +63,15 @@ export default {
         await env.COUNTER.get(env.COUNTER.idFromName('main')).hit(s, n);
         return out({ ok: true });
       }
+      if (path === '/interest' && req.method === 'POST') {
+        if (!env.COUNTER) return out({ ok: false });
+        const b = await req.json(), s = String(b.s || '').slice(0, 80), ip = req.headers.get('CF-Connecting-IP') || 'x';
+        const site = await (await fetch('https://raw.githubusercontent.com/' + env.REPO + '/main/comics.json', { cf: { cacheTtl: 120 } })).json();
+        if (!(site.series || []).some((x) => x.id === s)) return out({ error: 'Not found.' }, 400);
+        const h = b64u(await crypto.subtle.digest('SHA-256', enc.encode(ip + (env.SESSION_SECRET || ''))));
+        await env.COUNTER.get(env.COUNTER.idFromName('main')).interest(s, h, !!b.on);
+        return out({ ok: true });
+      }
       if (path === '/views' && req.method === 'GET') {
         const counts = env.COUNTER ? await env.COUNTER.get(env.COUNTER.idFromName('main')).all() : {};
         return new Response(JSON.stringify({ counts }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ...cors } });
@@ -82,10 +96,32 @@ export default {
         return out({ comments: r.ok ? dec((await r.json()).content) : [] });
       }
       if (path === '/data' && req.method === 'GET') { if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401); return out((await rd(env)).data); }
-      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete'].includes(path)) return out({ error: 'Not found' }, 404);
+      if (req.method !== 'POST' || !['/series', '/update', '/episode', '/section', '/section-delete', '/delete', '/character', '/character-update', '/character-delete', '/comment-delete', '/episode-interactive'].includes(path)) return out({ error: 'Not found' }, 404);
       if (!(await authed(env, req))) return out({ error: 'Please log in again.' }, 401);
       const f = await req.formData(), t = (k, n) => String(f.get(k) || '').trim().slice(0, n);
       const done = (ok) => (ok ? out({ ok: true }) : out({ error: 'Could not save. Try again.' }, 502));
+      if (path === '/episode-interactive') {
+        let sc; try { sc = JSON.parse(f.get('scenes')); } catch (e) { sc = null; }
+        const sid = t('series', 80), title = t('title', 120), thumb = f.get('thumb');
+        if (!Array.isArray(sc) || !sc.length || sc.length > 40 || !title) return out({ error: 'Add a title and 1 to 40 scenes.' }, 400);
+        const { data } = await rd(env), s = data.series.find((x) => x.id === sid);
+        if (!s) return out({ error: 'Choose a series.' }, 400);
+        const imgs = sc.map((_, i) => f.get('img' + i));
+        for (const x of [...imgs, thumb]) if (x && x.name && !okImg(x)) return out({ error: 'Images must be PNG/JPG/WEBP/GIF under 10 MB.' }, 400);
+        const n = s.episodes.length + 1, dir = 'comics/' + sid + '/' + String(n).padStart(3, '0') + '-' + Date.now().toString(36), scenes = [];
+        for (let i = 0; i < sc.length; i++) {
+          let image = ''; const x = imgs[i];
+          if (x && x.name) { image = dir + '-s' + String(i + 1).padStart(2, '0') + '.' + ext(x); const e = await put(env, image, x, 'Interactive episode ' + n + ' scene ' + (i + 1)); if (e) return out({ error: e }, 502); }
+          const ch = (Array.isArray(sc[i].choices) ? sc[i].choices : []).slice(0, 4).map((c) => ({ text: String(c.text || '').trim().slice(0, 100), to: Number.isInteger(c.to) && c.to >= 0 && c.to < sc.length ? c.to + 1 : 0 })).filter((c) => c.text);
+          scenes.push({ id: i + 1, image, text: String(sc[i].text || '').trim().slice(0, 800), choices: ch });
+        }
+        let th = (scenes.find((x) => x.image) || {}).image || '';
+        if (thumb && thumb.name) { th = dir + '-thumb.' + ext(thumb); const e = await put(env, th, thumb, 'Interactive episode ' + n + ' thumbnail'); if (e) return out({ error: e }, 502); }
+        if (!th) return out({ error: 'Add at least one scene image or a thumbnail.' }, 400);
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(f.get('date')) ? f.get('date') : new Date().toISOString().slice(0, 10);
+        const ep = { n, title, date, note: t('note', 1000), thumb: th, images: [], interactive: true, start: 1, scenes };
+        return done(await save(env, (d) => { const x = d.series.find((y) => y.id === sid); ep.n = x.episodes.length + 1; x.episodes.push(ep); }, 'Add interactive episode ' + n + ' to ' + sid));
+      }
       if (path === '/comment-delete') {
         const s = t('series', 80), n = parseInt(f.get('episode'), 10), id = t('id', 20);
         return done(await cmtSave(env, s, n, (a) => a.filter((x) => x.id !== id)));
