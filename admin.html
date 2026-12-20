@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612201103">
+<title>RDOS COMICS Admin</title><link rel="stylesheet" href="style.css?v=202612202230">
 <style>
 [hidden]{display:none!important}small{font-weight:600;opacity:.8;margin-left:6px;font-size:.7em}
 .login{max-width:380px;margin:50px auto}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
@@ -85,7 +85,7 @@
 <div id="prog" hidden><div id="bar"></div><span id="pt" class="sub"></span></div><div id="toasts" aria-live="polite"></div>
 <script src="config.js?v=202612191308"></script>
 <script>
-const $=id=>document.getElementById(id),A=window.WC_API||'',RT=['All ages','13+','16+','18+'],SA=['Under development','Ongoing','Completed'];
+const $=id=>document.getElementById(id),A=window.WC_API||'',RT=['All ages','13+','16+','18+'],SA=['Preview','Ongoing','Completed'];
 let V={},D={series:[],sections:[]},editId=null,tags=[],pages=[],cover=null,thumb=null,rating='All ages',status='Ongoing';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const tok=()=>sessionStorage.getItem('wc_t'),okf=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)&&f.size<=10e6;

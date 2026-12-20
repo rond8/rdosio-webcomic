@@ -15,8 +15,7 @@
         "love",
         "apppromote",
         "2026",
-        "New",
-        "Underdevelopment"
+        "New"
       ],
       "cover": "comics/until-its-purple/cover.jpg",
       "episodes": [],
@@ -46,7 +45,7 @@
       "genre": "fantasy",
       "summary": "PERFECT SLEEP is a Filipino-inspired vertical-scroll webcomic blending urban fantasy, psychological drama, and dark comedy. It follows Migundo Saysayan, a man who was supposed to die in a coma but survives—and loses the ability to sleep—after becoming the spirit host of Lucida, the Dahiraya (ruler) of Lucid Dreams",
       "rating": "16+",
-      "status": "Ongoing",
+      "status": "Preview",
       "release": "",
       "tags": [
         "2026",
@@ -60,13 +59,7 @@
       "episodes": []
     }
   ],
-  "sections": [
-    {
-      "id": "underdevelopment-mxv93jbp",
-      "title": "Underdevelopment",
-      "tag": "Underdevelopment"
-    }
-  ],
+  "sections": [],
   "characters": [
     {
       "id": "vito-mxv9oohd",
