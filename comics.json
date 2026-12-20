@@ -21,6 +21,24 @@
       "cover": "comics/until-its-purple/cover.jpg",
       "episodes": [],
       "release": ""
+    },
+    {
+      "id": "vito-journey",
+      "title": "vito journey",
+      "genre": "comedy",
+      "summary": "everyday life of vito",
+      "rating": "All ages",
+      "status": "Under development",
+      "release": "",
+      "tags": [
+        "everydaylife",
+        "comedy",
+        "science-fiction",
+        "interactive",
+        "2026"
+      ],
+      "cover": "comics/vito-journey/cover.jpeg",
+      "episodes": []
     }
   ],
   "sections": [
